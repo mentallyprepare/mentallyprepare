@@ -1,7 +1,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const { signInAgainEmail } = require('../email-templates');
-const { logAdminAction } = require('../lib/admin-auth');
+const { logAdminAction, isAllowed } = require('../lib/admin-auth');
 const REPORT_STATUSES = new Set(['open', 'reviewed', 'dismissed', 'escalated', 'resolved']);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -610,7 +610,13 @@ function registerAdminRoutes(app, deps) {
 
   app.get('/admin/stats', authLimiter, requireAdmin, (req, res) => {
     try {
-      res.json(getAdminStats());
+      const stats = getAdminStats();
+      // Only roles that may look members up see who is waiting; others get
+      // counts and archetypes without names, emails or colleges.
+      if (!isAllowed(req.admin.role, 'GET', '/admin/users')) {
+        stats.waitingUsers = stats.waitingUsers.map(({ id, archetype, waitDays }) => ({ id, archetype, waitDays }));
+      }
+      res.json(stats);
     } catch (e) {
       res.status(500).json({ error: 'Failed to load stats' });
     }

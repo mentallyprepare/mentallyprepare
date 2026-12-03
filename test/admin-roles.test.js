@@ -106,6 +106,19 @@ const { ready, createUser, check, finish } = startServer({ port: 9893, name: 'ad
     assert.strictEqual((await req(people.admin, 'GET', '/admin/me')).body.can, '*');
   });
 
+  await check('a moderator sees who is waiting without member contact details', async () => {
+    createUser({ name: 'Waiting Person', email: 'waiting@roles.test', college: 'Waiting U', archetype: 'performer' });
+    const mod = await req(people.moderator, 'GET', '/admin/stats');
+    assert.strictEqual(mod.status, 200);
+    assert.ok(mod.body.waitingUsers.length > 0, 'control: someone is waiting');
+    const text = JSON.stringify(mod.body);
+    assert.ok(!/@roles\.test|Waiting Person|Waiting U/.test(text), text);
+    for (const role of ['admin', 'support']) {
+      const r = await req(people[role], 'GET', '/admin/stats');
+      assert.ok(JSON.stringify(r.body).includes('waiting@roles.test'), `${role} still sees waiting members`);
+    }
+  });
+
   await check('only an admin can remove a member', async () => {
     for (const role of ['moderator', 'support']) {
       const r = await req(people[role], 'POST', '/admin/remove-user', { user_id: 'member@roles.test' });
