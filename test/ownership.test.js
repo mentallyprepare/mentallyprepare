@@ -315,9 +315,15 @@ const SHARED_BY_DESIGN = {
       assert.strictEqual(res.status, 404, `${viewer} -> ${target}: ${res.status}`);
       assert.deepStrictEqual(leakedMarkers(res.body, [target]), []);
     }
-    // Control: the partner does see the shelf (the film, never the memory).
+    // Control: the partner sees what has unlocked (song_a on day 3), and not
+    // the film (day 21) or the memory (never shown to a partner).
+    db.prepare("INSERT INTO shelf_items (user_id, kind, title, detail) VALUES (?, 'song_a', ?, '')").run(ids.B, marker('B', 'song'));
+    db.prepare("INSERT INTO shelf_items (user_id, kind, title, detail) VALUES (?, 'memory', ?, '')").run(ids.B, marker('B', 'memory'));
     const partner = await raw(sessions.A, 'GET', `/api/shelf/user/${ids.B}`);
     assert.strictEqual(partner.status, 200, JSON.stringify(partner.body));
+    const kinds = partner.body.items.map((i) => i.kind);
+    assert.deepStrictEqual(kinds, ['song_a'], JSON.stringify(partner.body));
+    assert.deepStrictEqual(leakedMarkers(partner.body, ['B']), ['zqbsongmarker']);
     const missing = await raw(sessions.A, 'GET', '/api/shelf/user/999999');
     assert.strictEqual(missing.status, 404);
   });
