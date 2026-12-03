@@ -20,12 +20,18 @@ for (const id of ['admin-email', 'admin-password', 'admin-login-submit',
 const requests = [];
 let namedResult = { ok: true, status: 200 };
 let loads = 0;
+let signedIn = false;
 const context = {
   document: { getElementById: id => elements.get(id) },
   fetch: async (url, options = {}) => {
     requests.push({ url, options });
-    if (url === '/admin/login') return namedResult;
-    if (url === '/admin/me') return { ok: false, status: 401 };
+    if (url === '/admin/login') { signedIn = namedResult.ok; return namedResult; }
+    if (url === '/admin/me') {
+      return signedIn
+        ? { ok: true, status: 200, json: async () => ({ admin: { role: 'admin' }, can: '*' }) }
+        : { ok: false, status: 401, json: async () => ({}) };
+    }
+    if (url === '/admin/logout') signedIn = false;
     return { ok: true, status: 200 };
   },
   clearInterval() {},
