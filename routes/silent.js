@@ -8,7 +8,7 @@ function registerSilentRoutes(app, deps) {
     getRateCount: db.prepare(`
       SELECT COUNT(*) as c FROM silent_lines
       WHERE user_id = ?
-        AND created_at >= datetime('now', 'start of day')
+        AND created_at >= datetime('now', '+5 hours', '+30 minutes', 'start of day', '-5 hours', '-30 minutes')
         AND status IN ('pending', 'approved')
     `),
     insertApproved: db.prepare(`
@@ -125,8 +125,11 @@ function registerSilentRoutes(app, deps) {
 
       // Rate limit: 3 per day
       if (sl.getRateCount.get(userId).c >= 3) {
-        const tomorrow = new Date();
+        // Next midnight IST (UTC+5:30), when the count above resets.
+        const IST_MS = 330 * 60 * 1000;
+        const tomorrow = new Date(Date.now() + IST_MS);
         tomorrow.setUTCHours(24, 0, 0, 0);
+        tomorrow.setTime(tomorrow.getTime() - IST_MS);
         return res.status(429).json({
           error: 'rate_limit',
           message: 'You have shared three lines today. Come back tomorrow.',
