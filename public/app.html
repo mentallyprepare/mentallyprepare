@@ -450,7 +450,7 @@ html.mp-app-route #app-area{display:block}
     <div style="width:100%;text-align:left;">
       <div class="input-block">
         <label class="input-label">Email</label>
-        <input class="input-field" type="email" id="login-email" placeholder="you@example.com" autocomplete="email"/>
+        <!--email_off--><input class="input-field" type="email" id="login-email" placeholder="you@example.com" autocomplete="email"/><!--/email_off-->
       </div>
       <div class="input-block">
         <label class="input-label">Password</label>
@@ -473,7 +473,7 @@ html.mp-app-route #app-area{display:block}
     <div style="width:100%;text-align:left;">
       <div class="input-block">
         <label class="input-label">Email address</label>
-        <input class="input-field" type="email" id="forgot-email" placeholder="you@example.com"/>
+        <!--email_off--><input class="input-field" type="email" id="forgot-email" placeholder="you@example.com"/><!--/email_off-->
       </div>
     </div>
     <button class="btn" id="forgotSubmitBtn" onclick="forgotPassword()" style="margin-top:8px;">Send reset code</button>
@@ -488,7 +488,7 @@ html.mp-app-route #app-area{display:block}
     <div class="moon-base" style="width:60px;height:60px;box-shadow:0 0 30px rgba(201,169,110,.4);margin-bottom:24px;"></div>
     <div class="eyebrow">New password</div>
     <h2 style="font-family:'Playfair Display',serif;font-size:24px;font-weight:400;line-height:1.2;margin-bottom:8px;">Enter the reset <em style="font-style:italic;color:var(--rose-l);">code.</em></h2>
-    <p style="font-size:12px;color:var(--ink-s);margin-bottom:20px;">Enter the reset code sent to your email. Didn't receive it? Contact us at privacy@mymentallyprepare.com</p>
+    <!--email_off--><p style="font-size:12px;color:var(--ink-s);margin-bottom:20px;">Enter the reset code sent to your email. Didn't receive it? Contact us at privacy@mymentallyprepare.com</p><!--/email_off-->
     <div style="width:100%;text-align:left;">
       <div class="input-block">
         <label class="input-label">6-character code</label>
@@ -582,7 +582,7 @@ html.mp-app-route #app-area{display:block}
           <button class="year-btn" onclick="pickYear(this)">N/A</button>
         </div>
       </div>
-      <div class="input-block"><label class="input-label">Email</label><input class="input-field" type="email" id="inp-email" placeholder="you@example.com"/><div class="field-help">Email is used for login, verification, and password reset.</div></div>
+      <!--email_off--><div class="input-block"><label class="input-label">Email</label><input class="input-field" type="email" id="inp-email" placeholder="you@example.com"/><div class="field-help">Email is used for login, verification, and password reset.</div></div><!--/email_off-->
       <div class="input-block"><label class="input-label">Password (min 8 characters)</label><input class="input-field" type="password" id="inp-password" placeholder="Create a password"/></div>
       <button class="btn-ghost google-auth-btn" onclick="googleLogin('signup')" type="button"><span class="google-mark">G</span>Continue with Google</button>
     </div>
