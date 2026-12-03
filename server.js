@@ -1277,6 +1277,7 @@ const stmts = {
       AND COALESCE(college_normalized, LOWER(college)) != ?
       AND id != ?
       AND COALESCE(account_status, 'active') != 'deleted'
+      AND consent_withdrawn_at IS NULL
       AND id NOT IN (SELECT user1_id FROM matches WHERE archived_at IS NULL UNION SELECT user2_id FROM matches WHERE archived_at IS NULL)
   `),
 
@@ -1372,22 +1373,24 @@ const stmts = {
     SELECT id, push_subscription, push_preferences, last_active_date, created_at,
            push_last_sent_at, push_last_sent_type, timezone
     FROM users
-    WHERE push_subscription IS NOT NULL
+    WHERE consent_withdrawn_at IS NULL AND (
+       push_subscription IS NOT NULL
        OR EXISTS (
          SELECT 1 FROM native_push_devices d
          WHERE d.user_id = users.id AND d.active = 1
-       )
+       ))
   `),
   getActiveMatchUsers: db.prepare(`
     SELECT u.id, u.push_subscription, u.push_preferences, u.last_active_date, u.created_at, u.push_last_sent_at, u.push_last_sent_type, u.timezone, m.started_at, m.id as match_id
     FROM users u
     JOIN matches m ON m.archived_at IS NULL AND (m.user1_id = u.id OR m.user2_id = u.id)
-    WHERE u.push_subscription IS NOT NULL
+    WHERE u.consent_withdrawn_at IS NULL AND (
+       u.push_subscription IS NOT NULL
        OR (CASE WHEN json_valid(u.push_preferences) THEN json_extract(u.push_preferences, '$.emailReminders') ELSE 0 END) = 1
        OR EXISTS (
          SELECT 1 FROM native_push_devices d
          WHERE d.user_id = u.id AND d.active = 1
-       )
+       ))
   `),
 
   // Reactions
@@ -2227,7 +2230,7 @@ const complementary = {
 
 function attemptMatch(userId) {
   const user = parseUser(stmts.getUserById.get(userId));
-  if (!user || !user.archetype) return null;
+  if (!user || !user.archetype || user.consent_withdrawn_at) return null;
   const targetType = complementary[user.archetype];
   if (!targetType) return null;
   const userCollegeKey = user.college_normalized || normalizeCollegeName(user.college);
@@ -2254,6 +2257,7 @@ function attemptMatch(userId) {
       WHERE archetype IS NOT NULL
         AND COALESCE(college_normalized, LOWER(college)) != ?
         AND id != ?
+        AND consent_withdrawn_at IS NULL
         AND id NOT IN (SELECT user1_id FROM matches WHERE archived_at IS NULL UNION SELECT user2_id FROM matches WHERE archived_at IS NULL)
     `);
     candidates = fallbackStmt.all(userCollegeKey, userId).map(parseUser).filter(candidate => !previousPartners.has(candidate.id));
@@ -2293,6 +2297,7 @@ function attemptMatch(userId) {
       WHERE COALESCE(college_normalized, LOWER(college)) != ?
         AND id != ?
         AND archetype IS NOT NULL
+        AND consent_withdrawn_at IS NULL
         AND id NOT IN (SELECT user1_id FROM matches WHERE archived_at IS NULL UNION SELECT user2_id FROM matches WHERE archived_at IS NULL)
     `).all(userCollegeKey, userId).map(parseUser).filter(candidate => !previousPartners.has(candidate.id));
 

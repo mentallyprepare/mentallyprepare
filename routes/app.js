@@ -483,8 +483,11 @@ function registerAppRoutes(app, deps) {
           .map((e) => ({ day: e.day, text: e.text, mood: e.mood, prompt: e.prompt, created_at: e.created_at }));
         quietTonight = !!stmts.getQuietNight.get(userId, match.id, day);
 
+        // A partner who withdrew consent no longer shares their writing.
+        const partnerSharing = !!partner && !partner.consent_withdrawn_at;
+
         // Partner entries — show entries from previous days (midnight unsealing)
-        const allPartnerEntries = stmts.getPartnerEntries.all(partnerId, match.id, unlockedJourneyDay);
+        const allPartnerEntries = partnerSharing ? stmts.getPartnerEntries.all(partnerId, match.id, unlockedJourneyDay) : [];
         partnerEntries = allPartnerEntries
           .filter((e) => isEntryUnlocked(e, match))
           .map((e) => ({ day: e.day, text: e.text, mood: e.mood, created_at: e.created_at }));
@@ -499,7 +502,7 @@ function registerAppRoutes(app, deps) {
         });
 
         const allComments = stmts.getComments.all(match.id, userId, partnerId);
-        comments = allComments.map((c) => ({
+        comments = allComments.filter((c) => c.user_id === userId || partnerSharing).map((c) => ({
           day: c.day,
           text: c.text,
           from: c.user_id === userId ? 'me' : 'partner',
@@ -508,7 +511,7 @@ function registerAppRoutes(app, deps) {
 
         // Reactions
         const allReactions = stmts.getReactions.all(match.id);
-        reactions = allReactions.map(r => ({
+        reactions = allReactions.filter(r => r.user_id === userId || partnerSharing).map(r => ({
           day: r.day,
           emoji: r.emoji,
           from: r.user_id === userId ? 'me' : 'partner'
@@ -566,7 +569,7 @@ function registerAppRoutes(app, deps) {
             revealed: bothReveal,
             anonymous: eitherAnonymous,
             partner: partnerIdentity,
-            partnerUnsentLetter: (bothReveal || eitherAnonymous) && partnerDay11 ? partnerDay11.text : null
+            partnerUnsentLetter: (bothReveal || eitherAnonymous) && partnerDay11 && !partner.consent_withdrawn_at ? partnerDay11.text : null
           };
         }
       }
@@ -1361,7 +1364,7 @@ function registerAppRoutes(app, deps) {
       const user = stmts.getUserById.get(req.session.userId);
       if (!user) return res.status(404).json({ error: 'User not found' });
       stmts.updateUserConsent.run(0, new Date().toISOString(), user.id);
-      res.json({ ok: true, message: 'Consent withdrawn. You can still export or delete your data.' });
+      res.json({ ok: true, message: 'Consent withdrawn. Your writing is no longer shared, you will not be matched, and reminders have stopped. You can still export or delete your data.' });
     } catch (e) {
       res.status(500).json({ error: 'Failed to withdraw consent' });
     }
