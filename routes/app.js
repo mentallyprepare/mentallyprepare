@@ -1,5 +1,7 @@
 const { isExpoPushToken, normalizePlatform } = require('../lib/native-push');
 
+const { isValidAnswers, scoreEcp11 } = require('../lib/ecp-scoring');
+
 function registerAppRoutes(app, deps) {
   const {
     apiLimiter,
@@ -710,17 +712,13 @@ function registerAppRoutes(app, deps) {
 
   app.post('/api/scan', apiLimiter, requireAuth, (req, res) => {
     try {
-      const { scores, archetype, answers } = req.body;
-      if (!archetype || !scores) return res.status(400).json({ error: 'Scan data required' });
-      const validTypes = ['protector', 'connector', 'performer', 'disconnector'];
-      if (!validTypes.includes(archetype)) return res.status(400).json({ error: 'Invalid archetype' });
-      if (!Array.isArray(answers) || answers.length !== 11 || answers.some((answer) => !Number.isInteger(answer) || answer < 1 || answer > 7)) {
+      // The archetype decides who someone is matched with, so it is worked out
+      // here from the answers. Any archetype or scores in the request are ignored.
+      const { answers } = req.body;
+      if (!isValidAnswers(answers)) {
         return res.status(400).json({ error: 'Please answer every scan question before continuing.' });
       }
-      const validScoreKeys = ['openness', 'awareness', 'guard', 'reciprocity'];
-      if (!validScoreKeys.every((key) => Number.isFinite(Number(scores[key])) && Number(scores[key]) >= 0 && Number(scores[key]) <= 100)) {
-        return res.status(400).json({ error: 'Invalid scan score data.' });
-      }
+      const { scores, archetype } = scoreEcp11(answers);
 
       const userId = req.session.userId;
       const user = stmts.getUserById.get(userId);
@@ -733,7 +731,8 @@ function registerAppRoutes(app, deps) {
       if (trackEvent) trackEvent(userId, 'scan_completed', { archetype });
       res.json({
         ok: true,
-        matched: !!matchId
+        matched: !!matchId,
+        archetype
       });
     } catch (e) {
       console.error('Scan error:', e);
