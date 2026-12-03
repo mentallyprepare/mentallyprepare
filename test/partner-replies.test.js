@@ -40,6 +40,14 @@ const { ready, createUser, login, call, check, finish } = startServer({ port: 98
     assert.ok(res.body.safety.helplines, 'helplines returned');
   });
 
+  await check('a refused reply with crisis wording still returns helplines', async () => {
+    const res = await call(kavya, 'POST', '/api/comment', { day: 1, text: 'I want to die, call me at 9876543210' });
+    assert.strictEqual(res.status, 422, JSON.stringify(res.body));
+    assert.strictEqual(res.body.code, 'contact_in_reply');
+    assert.strictEqual(res.body.safety.crisis, true);
+    assert.ok(res.body.safety.helplines, 'helplines returned');
+  });
+
   await check('a looser match asks for confirmation, then saves', async () => {
     const first = await call(kavya, 'POST', '/api/comment', { day: 1, text: 'instagram: anushka' });
     assert.strictEqual(first.status, 422, JSON.stringify(first.body));

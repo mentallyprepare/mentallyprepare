@@ -3107,6 +3107,11 @@ function send9pmReminders() {
 }
 
 // 10pm IST = 16:30 UTC — conditional "partner wrote" notification
+function partnerWithdrewConsent(partnerId) {
+  const partner = stmts.getUserById.get(partnerId);
+  return !!(partner && partner.consent_withdrawn_at);
+}
+
 function send10pmReminders() {
   const rows = stmts.getActiveMatchUsers.all();
   for (const row of rows) {
@@ -3118,6 +3123,8 @@ function send10pmReminders() {
     if (todayEntry || stmts.getQuietNight.get(row.id, match.id, day)) continue;
 
     const partnerId = getPartnerId(match, row.id);
+    // A partner who withdrew consent shares nothing, not even that they wrote.
+    if (partnerWithdrewConsent(partnerId)) continue;
     const partnerEntry = stmts.getEntry.get(partnerId, match.id, day);
     if (partnerEntry) {
       const user = parseUser(stmts.getUserById.get(row.id));
@@ -3139,6 +3146,7 @@ function sendQuietPartnerNudges() {
     const match = stmts.getMatch.get(row.id, row.id);
     if (!match) continue;
     const partnerId = getPartnerId(match, row.id);
+    if (partnerWithdrewConsent(partnerId)) continue;
 
     // Safety: skip if block, report, or rematch exists on this match
     if (stmts.hasBlockReportRematch.get(row.id, row.id, match.id, match.id, match.id)) continue;

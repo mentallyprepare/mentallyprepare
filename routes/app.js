@@ -167,7 +167,7 @@ function registerAppRoutes(app, deps) {
     }
 
     const canSwitchByQuiet = daysSinceActive >= 5;
-    const canSwitch = canSwitchByQuiet && switchesRemaining > 0;
+    const canSwitch = (canSwitchByQuiet || partnerWithdrawn) && switchesRemaining > 0;
     const nextSwitchAvailableAt = !canSwitchByQuiet
       ? new Date(Date.now() + Math.max(0, 5 - daysSinceActive) * 86400000).toISOString()
       : null;
@@ -245,6 +245,14 @@ function registerAppRoutes(app, deps) {
     ];
   }
 
+  // A partner who withdrew consent no longer shares writing, so replies,
+  // reactions and reminders to them are not delivered either.
+  const PARTNER_WITHDRAWN_MESSAGE = 'Your partner has stopped sharing, so replies and reminders are paused.';
+  function partnerHasWithdrawn(partnerId) {
+    const partner = stmts.getUserById.get(partnerId);
+    return !!(partner && partner.consent_withdrawn_at);
+  }
+
   function buildPartnerWritingStatus({ userId, partnerId, match, currentDay, visiblePartnerEntries = [], switchCount = 0 }) {
     const switchesRemaining = Math.max(0, 2 - (switchCount || 0));
     if (!match || !partnerId) {
@@ -273,7 +281,10 @@ function registerAppRoutes(app, deps) {
     }
 
     const partner = stmts.getUserById.get(partnerId);
-    const partnerEntriesAll = db.prepare(`
+    // A partner who withdrew consent shares nothing, including when or whether
+    // they wrote or were last active.
+    const partnerWithdrawn = !!(partner && partner.consent_withdrawn_at);
+    const partnerEntriesAll = partnerWithdrawn ? [] : db.prepare(`
       SELECT day, created_at
       FROM entries
       WHERE user_id = ? AND match_id = ?
@@ -282,14 +293,14 @@ function registerAppRoutes(app, deps) {
     const partnerTotalEntries = partnerEntriesAll.length;
     const partnerLastEntry = partnerEntriesAll[0] || null;
     const todayPartnerEntry = partnerEntriesAll.find(e => Number(e.day) === Number(currentDay)) || null;
-    const partnerTakingNightOff = !todayPartnerEntry && !!stmts.getQuietNight.get(partnerId, match.id, currentDay);
+    const partnerTakingNightOff = !partnerWithdrawn && !todayPartnerEntry && !!stmts.getQuietNight.get(partnerId, match.id, currentDay);
     const myTodayEntry = stmts.getEntry.get(userId, match.id, currentDay);
     const partnerEntriesVisible = visiblePartnerEntries.length;
     const daysQuiet = daysSinceEntry(partnerLastEntry);
-    const daysSincePartnerActive = daysSinceActivityDate(partner && partner.last_active_date);
+    const daysSincePartnerActive = partnerWithdrawn ? null : daysSinceActivityDate(partner && partner.last_active_date);
     const daysInactive = daysSincePartnerActive !== null ? daysSincePartnerActive : daysQuiet;
     const canSwitchByQuiet = daysInactive !== null && daysInactive >= 5;
-    const canSwitch = canSwitchByQuiet && switchesRemaining > 0;
+    const canSwitch = (canSwitchByQuiet || partnerWithdrawn) && switchesRemaining > 0;
     const waitingForPartner = !!myTodayEntry && !todayPartnerEntry;
     const nextUnsealAt = todayPartnerEntry && !isEntryUnlocked(todayPartnerEntry, match)
       ? getNextUnsealAt(getMatchRegion(match))
@@ -336,6 +347,13 @@ function registerAppRoutes(app, deps) {
 
     if (canSwitch && !partnerTakingNightOff) {
       friendlyMessage = 'You can keep waiting, or quietly look for someone new.';
+    }
+
+    if (partnerWithdrawn) {
+      status = 'partner_quiet';
+      friendlyTitle = 'Your partner has paused sharing.';
+      friendlyMessage = 'Their notes are no longer shared. You can quietly look for someone new.';
+      unsealMessage = 'Your partner has paused sharing.';
     }
 
     return {
@@ -859,6 +877,7 @@ function registerAppRoutes(app, deps) {
       const partnerId = getPartnerId(match, userId);
       const partner = stmts.getUserById.get(partnerId);
       if (!partner) return res.status(400).json({ error: 'Partner not found' });
+      if (partner.consent_withdrawn_at) return res.status(409).json({ error: PARTNER_WITHDRAWN_MESSAGE });
       if (stmts.getQuietNight.get(partnerId, match.id, getMatchDay(match.started_at))) {
         return res.status(409).json({ error: 'Your partner is taking tonight off. Give them space tonight.' });
       }
@@ -923,8 +942,10 @@ function registerAppRoutes(app, deps) {
       const partner = stmts.getUserById.get(partnerId);
       const lastActive = partner && partner.last_active_date ? new Date(partner.last_active_date) : new Date(match.started_at);
       const daysSinceActive = Math.floor((Date.now() - lastActive.getTime()) / 86400000);
+      // A partner who withdrew consent shares nothing more, so no wait applies.
+      const partnerWithdrawn = !!(partner && partner.consent_withdrawn_at);
 
-      if (daysSinceActive < 5) {
+      if (daysSinceActive < 5 && !partnerWithdrawn) {
         return res.status(400).json({
           error: 'Your partner has been quiet, but we will give them a little more time. If they stay away, you will be able to quietly find someone new.',
           ok: false,
@@ -965,14 +986,6 @@ function registerAppRoutes(app, deps) {
     }
   });
 
-  // A partner who withdrew consent no longer shares writing, so new replies
-  // and reactions to their old entries are not delivered either.
-  const PARTNER_WITHDRAWN_MESSAGE = 'Your partner has stopped sharing, so replies are paused.';
-  function partnerHasWithdrawn(partnerId) {
-    const partner = stmts.getUserById.get(partnerId);
-    return !!(partner && partner.consent_withdrawn_at);
-  }
-
   app.post('/api/comment', apiLimiter, requireAuth, (req, res) => {
     try {
       const userId = req.session.userId;
@@ -986,21 +999,26 @@ function registerAppRoutes(app, deps) {
       // for. Looser matches ("instagram: kavya", "in hostel 4") can be ordinary
       // writing, so the writer may confirm and send, as with entries.
       const safety = scanForSafety(text);
+      // Crisis help goes back with every answer, including a refusal, so a
+      // reply that also holds contact details never hides the helplines.
+      if (safety.crisis && trackEvent) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'partner_reply' });
+      const crisisData = safety.crisis ? getCrisisPayload(req) : null;
+      const crisisSafety = { crisis: safety.crisis, helplines: crisisData ? crisisData.helplines : null };
       if (safety.contactDetails) {
         return res.status(422).json({
           error: 'Keep contact details for the Day 21 reveal. Take them out to send this reply.',
           code: 'contact_in_reply',
-          safety: { pii: true, piiFlags: safety.piiFlags }
+          safety: { ...crisisSafety, pii: true, piiFlags: safety.piiFlags }
         });
       }
       if (safety.pii && !(req.body && req.body.piiConfirmed === true)) {
         return res.status(422).json({
           error: 'This may reveal who you are. Please remove personal details to keep this space anonymous.',
           code: 'pii_detected',
-          piiFlags: safety.piiFlags
+          piiFlags: safety.piiFlags,
+          safety: { ...crisisSafety, pii: true, piiFlags: safety.piiFlags }
         });
       }
-      if (safety.crisis && trackEvent) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'partner_reply' });
 
       const match = stmts.getMatch.get(userId, userId);
       if (!match) return res.status(400).json({ error: 'No match found' });
@@ -1014,8 +1032,7 @@ function registerAppRoutes(app, deps) {
       if (!partnerEntry) return res.status(400).json({ error: 'No partner entry to comment on' });
 
       stmts.upsertComment.run(userId, match.id, day, text.trim());
-      const crisisData = safety.crisis ? getCrisisPayload(req) : null;
-      res.json({ ok: true, safety: { crisis: safety.crisis, helplines: crisisData ? crisisData.helplines : null } });
+      res.json({ ok: true, safety: crisisSafety });
     } catch (e) {
       console.error('Comment error:', e);
       res.status(500).json({ error: 'Failed to save comment' });

@@ -35,6 +35,22 @@ const { ready, createUser, login, call, check, finish } = startServer({ port: 98
     assert.strictEqual(me.body.reactions.filter(r => r.from === 'partner').length, 0);
   });
 
+  await check('partner status no longer shows when or whether they wrote', async () => {
+    db.prepare("UPDATE users SET last_active_date = date('now') WHERE id = ?").run(b);
+    const status = await call(mira, 'GET', '/api/partner-status');
+    assert.strictEqual(status.status, 200, JSON.stringify(status.body));
+    assert.strictEqual(status.body.partnerTotalEntries, 0);
+    assert.strictEqual(status.body.partnerLastEntryDay, null);
+    assert.strictEqual(status.body.daysSincePartnerActive, null);
+    assert.strictEqual(status.body.friendlyTitle, 'Your partner has paused sharing.');
+    assert.strictEqual(status.body.canSwitch, true);
+  });
+
+  await check('reminders to a partner who withdrew are refused', async () => {
+    const res = await call(mira, 'POST', '/api/partner-reminder');
+    assert.strictEqual(res.status, 409, JSON.stringify(res.body));
+  });
+
   await check('the person who withdrew can still read their own writing and export it', async () => {
     const me = await call(nila, 'GET', '/api/me');
     assert.strictEqual(me.status, 200);

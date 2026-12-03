@@ -25,6 +25,7 @@ async function api(method, path, body, options) {
     const error = new Error(data.error || 'Something did not save. Try once more.');
     error.status = res.status;
     error.code = data.code || null;
+    error.safety = data.safety || null;
     error.reauthRequired = data.reauthRequired === true;
     if (error.reauthRequired && state && state.user) {
       state = null;
@@ -2689,6 +2690,7 @@ async function postWithPiiConfirm(path, body, question) {
     return await api('POST', path, body);
   } catch (e) {
     if (e.code !== 'pii_detected') throw e;
+    if (e.safety && e.safety.crisis) showSafety();
     if (!confirm(question)) return null;
     return api('POST', path, Object.assign({}, body, { piiConfirmed: true }));
   }
@@ -3930,7 +3932,10 @@ async function submitComment(day) {
     const idx = state.entries.findIndex(e => e.day === day);
     if (idx >= 0) showEntryDetail(idx);
     toast('Thought shared \u2727');
-  } catch (e) { toast(e.message); }
+  } catch (e) {
+    if (e.safety && e.safety.crisis) showSafety();
+    toast(e.message);
+  }
 }
 
 // ═══════════════════════════════════════

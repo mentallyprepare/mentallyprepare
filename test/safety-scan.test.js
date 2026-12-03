@@ -66,7 +66,10 @@ const ordinaryWriting = [
   'Snap: bored.',
   'Day 4 off insta: proud',
   'my insta is back.',
-  'Room 4 was empty during the exam'
+  'Room 4 was empty during the exam',
+  'I asked him not to message me on Instagram',
+  'My Instagram handle: the app makes me anxious',
+  'Version 2.5.1 finally fixed it.'
 ];
 
 for (const text of ordinaryWriting) {
@@ -80,6 +83,9 @@ const identifyingWriting = [
   ['email', 'email me at anu.k@gmail.com'],
   ['phone_or_whatsapp', 'call me on 98765 43210'],
   ['phone_or_whatsapp', 'my number is 9876543210'],
+  ['phone_or_whatsapp', 'call 415.555.2671'],
+  ['phone_or_whatsapp', '98765.43210'],
+  ['personal_identifier_keyword', 'message me on insta tonight'],
   ['social_or_messaging_handle', 'insta: anu_23'],
   ['social_or_messaging_handle', 'my instagram id is anu_23'],
   ['social_or_messaging_handle', 'snap: anu.k'],
