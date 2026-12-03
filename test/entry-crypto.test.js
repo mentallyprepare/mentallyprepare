@@ -156,5 +156,35 @@ check('rows written before the key existed are read as-is, then converted', () =
   db.close();
 });
 
+check('a wrong key is refused at startup and changes nothing', () => {
+  const db = withKey(KEY, () => {
+    const d = makeDb();
+    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('written with the right key');
+    crypto.encryptExistingRows(d);
+    return d;
+  });
+  const before = raw(db, 'SELECT text FROM entries').get().text;
+  withKey(OTHER_KEY, () => {
+    assert.throws(() => crypto.encryptExistingRows(db), /does not match/);
+    assert.throws(() => crypto.encryptExistingRows(db, { dryRun: true }), /does not match/);
+  });
+  assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, before, 'row untouched');
+  withKey(KEY, () => {
+    assert.doesNotThrow(() => crypto.encryptExistingRows(db));
+    assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'written with the right key');
+  });
+  db.close();
+});
+
+check('payload-shaped text in another column reads back as stored', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+  const lookalike = `v1:${'A'.repeat(16)}:${'B'.repeat(22)}:AAAA`;
+  db.prepare('INSERT INTO users (name) VALUES (?)').run(lookalike);
+  assert.strictEqual(db.prepare('SELECT * FROM users').get().name, lookalike);
+  assert.strictEqual(db.prepare('SELECT name FROM users').all()[0].name, lookalike);
+  db.close();
+}));
+
 console.log(failed ? `\n  ${failed} failed` : '\n  All entry encryption checks passed');
 process.exit(failed ? 1 : 0);
