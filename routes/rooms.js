@@ -68,7 +68,7 @@ function registerRoomsRoutes(app, deps) {
       'UPDATE room_comments SET report_count = report_count + 1 WHERE id = ?'
     ),
     holdComment: db.prepare('UPDATE room_comments SET is_held = 1 WHERE id = ?'),
-    logCrisis: db.prepare('INSERT INTO crisis_review (user_id, content) VALUES (?, ?)'),
+    logCrisis: db.prepare('INSERT INTO crisis_review (user_id, content) VALUES (?, encrypt_text(?))'),
   };
 
   function countsObj(cardId) {

@@ -1,6 +1,9 @@
 'use strict';
 
 const assert = require('assert');
+const entryCrypto = require('../lib/entry-crypto');
+// Run with encryption on, as production does, so archived copies are checked.
+process.env.ENTRIES_ENCRYPTION_KEY = entryCrypto.generateKey();
 const express = require('express');
 const Database = require('better-sqlite3');
 const { registerAdminRoutes } = require('../routes/admin');
@@ -8,6 +11,7 @@ const { signInAgainEmail } = require('../email-templates');
 
 async function main() {
   const db = new Database(':memory:');
+  entryCrypto.installEncryption(db); // as server.js does
   db.exec(`
     CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, email TEXT, college TEXT, year TEXT, created_at TEXT DEFAULT (datetime('now')), account_status TEXT DEFAULT 'active', auth_version INTEGER DEFAULT 0, auth_reset_at INTEGER DEFAULT 0, archetype TEXT, scores TEXT, switch_count INTEGER DEFAULT 0, last_active_date TEXT, last_login_at TEXT, push_preferences TEXT);
     CREATE TABLE analytics_events (id INTEGER PRIMARY KEY, user_id INTEGER, event_name TEXT, created_at TEXT DEFAULT (datetime('now')));
@@ -83,6 +87,8 @@ async function main() {
     assert.strictEqual(db.prepare('SELECT text FROM entries WHERE id = 1').get().text, 'private note', 'matched writing preserved');
     assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM waiting_entries').get().n, 0);
     assert.strictEqual(JSON.parse(db.prepare("SELECT content_json FROM archived_user_records WHERE source = 'waiting'").get().content_json).text, 'older waiting note');
+    const storedArchive = Object.getPrototypeOf(db).prepare.call(db, "SELECT content_json FROM archived_user_records WHERE source = 'waiting'").get().content_json;
+    assert.ok(entryCrypto.isEncrypted(storedArchive) && !storedArchive.includes('older waiting note'), 'archived copy is stored encrypted');
     assert.strictEqual(db.prepare('SELECT archetype FROM users WHERE id = 1').get().archetype, null);
     assert.strictEqual(JSON.parse(db.prepare('SELECT push_preferences FROM users WHERE id = 2').get().push_preferences).emailReminders, true);
     assert.strictEqual(JSON.parse(db.prepare('SELECT push_preferences FROM users WHERE id = 2').get().push_preferences).enabled, false, 'existing push choice preserved');

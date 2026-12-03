@@ -155,7 +155,7 @@ function registerAdminRoutes(app, deps) {
   }
 
   function archiveStandaloneRecords() {
-    const insert = db.prepare('INSERT INTO archived_user_records (user_id, source, content_json) VALUES (?, ?, ?)');
+    const insert = db.prepare('INSERT INTO archived_user_records (user_id, source, content_json) VALUES (?, ?, encrypt_text(?))');
     for (const [table, source] of [['waiting_entries', 'waiting'], ['tonights_question_entries', 'tonights_question'], ['daily_notes', 'daily_note']]) {
       for (const row of db.prepare(`SELECT * FROM ${table}`).all()) insert.run(row.user_id, source, JSON.stringify(row));
       db.prepare(`DELETE FROM ${table}`).run();

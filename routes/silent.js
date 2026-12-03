@@ -81,7 +81,7 @@ function registerSilentRoutes(app, deps) {
       SET status = 'deleted', deleted_at = datetime('now')
       WHERE id = ? AND user_id = ? AND status != 'deleted'
     `),
-    logCrisis: db.prepare(`INSERT INTO crisis_review (user_id, content) VALUES (?, ?)`),
+    logCrisis: db.prepare(`INSERT INTO crisis_review (user_id, content) VALUES (?, encrypt_text(?))`),
 
     // Seen / resonance
     incrementSeen: db.prepare(`
