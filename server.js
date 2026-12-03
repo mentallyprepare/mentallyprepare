@@ -1610,6 +1610,18 @@ app.use('/api', (req, res, next) => {
   return next();
 });
 
+// Admin writes ride on the session cookie, which is SameSite=None in
+// production. Refuse any admin write a browser marks as cross-site, so another
+// site cannot submit a form to /admin/* with an admin's cookie.
+app.use('/admin', (req, res, next) => {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  const origin = String(req.headers.origin || '').replace(/\/$/, '');
+  const requestOrigin = `${req.protocol}://${req.get('host')}`.replace(/\/$/, '');
+  const crossSite = (origin && origin !== requestOrigin) || req.headers['sec-fetch-site'] === 'cross-site';
+  if (crossSite) return res.status(403).json({ error: 'Origin not allowed' });
+  return next();
+});
+
 const baseContentSecurityDirectives = {
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "'unsafe-inline'", "https://checkout.razorpay.com", "https://www.gstatic.com", "https://apis.google.com"],

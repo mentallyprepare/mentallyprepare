@@ -113,10 +113,22 @@ const { ready, createUser, check, finish } = startServer({ port: 9893, name: 'ad
     assert.ok(mod.body.waitingUsers.length > 0, 'control: someone is waiting');
     const text = JSON.stringify(mod.body);
     assert.ok(!/@roles\.test|Waiting Person|Waiting U/.test(text), text);
+    assert.ok(mod.body.waitingUsers.every((u) => !('id' in u)), 'moderator gets no member ids');
     for (const role of ['admin', 'support']) {
       const r = await req(people[role], 'GET', '/admin/stats');
       assert.ok(JSON.stringify(r.body).includes('waiting@roles.test'), `${role} still sees waiting members`);
     }
+  });
+
+  await check('a cross-site form cannot drive an admin write with the admin cookie', async () => {
+    for (const headers of [{ origin: 'https://evil.example' }, { 'sec-fetch-site': 'cross-site' }]) {
+      const r = await req(people.admin, 'POST', '/admin/run-matching', null, headers);
+      assert.strictEqual(r.status, 403, JSON.stringify(headers));
+      const login = await req(null, 'POST', '/admin/login', { email: 'admin@roles.test', password: 'admin-password-long' }, headers);
+      assert.strictEqual(login.status, 403, `login ${JSON.stringify(headers)}`);
+    }
+    const same = await req(people.admin, 'POST', '/admin/run-matching', null, { origin: base, 'sec-fetch-site': 'same-origin' });
+    assert.strictEqual(same.status, 200, 'control: a same-origin write still works');
   });
 
   await check('only an admin can remove a member', async () => {

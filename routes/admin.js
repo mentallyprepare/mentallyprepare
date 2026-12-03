@@ -612,9 +612,9 @@ function registerAdminRoutes(app, deps) {
     try {
       const stats = getAdminStats();
       // Only roles that may look members up see who is waiting; others get
-      // counts and archetypes without names, emails or colleges.
+      // archetype and wait time with no id, name, email or college.
       if (!isAllowed(req.admin.role, 'GET', '/admin/users')) {
-        stats.waitingUsers = stats.waitingUsers.map(({ id, archetype, waitDays }) => ({ id, archetype, waitDays }));
+        stats.waitingUsers = stats.waitingUsers.map(({ archetype, waitDays }) => ({ archetype, waitDays }));
       }
       res.json(stats);
     } catch (e) {
