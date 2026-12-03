@@ -3174,6 +3174,10 @@ function sendMidnightUnseals() {
   generateDailyNotesForAll();
   for (const row of stmts.getAllPushUsers.all()) {
     const prefs = parsePushPreferences(row.push_preferences);
+    // Unmatched users get a new Tonight's Question and matched users a new
+    // night, but once the 21 nights are over there is no new prompt to open.
+    const match = stmts.getMatch.get(row.id, row.id);
+    if (match && getUncappedMatchDay(match.started_at) > 21) continue;
     if (prefs.enabled && prefs.dailyReflection) {
       sendGentlePush(row, 'daily_prompt_unlocked', PUSH_COPY.daily_prompt_unlocked).catch(() => {});
     }
