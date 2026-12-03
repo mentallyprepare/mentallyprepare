@@ -129,14 +129,14 @@ check('rows written before the key existed are read as-is, then converted', () =
     d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('old plain entry');
     d.prepare('INSERT INTO comments (text) VALUES (encrypt_text(?))').run('old reply');
     d.prepare('INSERT INTO crisis_review (content) VALUES (encrypt_text(?))').run('old review');
-    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (2, 1, encrypt_text(?))').run(`v1:${'A'.repeat(16)}:${'B'.repeat(22)}:x`);
+    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (2, 1, encrypt_text(?))').run('v1: my first entry');
     assert.strictEqual(crypto.encryptExistingRows(d).skipped, 'no key');
     return d;
   });
   withKey(KEY, () => {
     assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'old plain entry');
     const dry = crypto.encryptExistingRows(db, { dryRun: true });
-    assert.strictEqual(dry.counts.entries.encrypted, 2, 'a plain row shaped like a payload counts too');
+    assert.strictEqual(dry.counts.entries.encrypted, 2, 'a plain row starting with v1: counts too');
     assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, 'old plain entry', 'dry run writes nothing');
     const first = crypto.encryptExistingRows(db);
     assert.deepStrictEqual(
@@ -148,7 +148,7 @@ check('rows written before the key existed are read as-is, then converted', () =
     }
     assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'old plain entry');
     assert.strictEqual(db.prepare('SELECT content FROM crisis_review').get().content, 'old review');
-    assert.strictEqual(db.prepare('SELECT text FROM entries WHERE user_id = 2').get().text, `v1:${'A'.repeat(16)}:${'B'.repeat(22)}:x`);
+    assert.strictEqual(db.prepare('SELECT text FROM entries WHERE user_id = 2').get().text, 'v1: my first entry');
     const second = crypto.encryptExistingRows(db);
     assert.strictEqual(second.counts.entries.encrypted, 0, 'rerun changes nothing');
     assert.strictEqual(second.counts.entries.already, 2);
@@ -203,6 +203,40 @@ check('a key check table with its row deleted is refused', () => withKey(KEY, ()
   assert.strictEqual(raw(db, 'SELECT COUNT(*) AS n FROM entry_encryption_check').get().n, 0, 'no new key check written');
   db.close();
 }));
+
+check('a dropped key check table with ciphertext from another key is refused', () => {
+  const db = withKey(KEY, () => {
+    const d = makeDb();
+    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('keep me');
+    crypto.encryptExistingRows(d);
+    return d;
+  });
+  const before = raw(db, 'SELECT text FROM entries').get().text;
+  raw(db, 'DROP TABLE entry_encryption_check').run();
+  withKey(crypto.generateKey(), () => {
+    assert.throws(() => crypto.encryptExistingRows(db), /cannot open/);
+  });
+  assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, before, 'row untouched');
+  withKey(KEY, () => {
+    assert.doesNotThrow(() => crypto.encryptExistingRows(db), 'the original key is accepted and the key check rewritten');
+    assert.strictEqual(raw(db, 'SELECT COUNT(*) AS n FROM entry_encryption_check').get().n, 1);
+    assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'keep me');
+  });
+  db.close();
+});
+
+check('a first run stops on payload-shaped text the key cannot open', () => {
+  const db = withKey(null, () => {
+    const d = makeDb();
+    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, ?)').run(`v1:${'A'.repeat(16)}:${'B'.repeat(22)}:x`);
+    return d;
+  });
+  withKey(KEY, () => {
+    assert.throws(() => crypto.encryptExistingRows(db), /entries\.text \(id 1\)/);
+    assert.strictEqual(raw(db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'entry_encryption_check'").get().n, 0);
+  });
+  db.close();
+});
 
 check('an interrupted cleanup is finished on the next start', () => withKey(KEY, () => {
   const db = makeDb();
