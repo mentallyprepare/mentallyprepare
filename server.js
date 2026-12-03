@@ -3037,9 +3037,15 @@ function isDeadPushSubscription(e) {
   return !!(e && (e.statusCode === 404 || e.statusCode === 410 || e.statusCode === 403));
 }
 
+// last_active_date holds either a plain date (older rows: the start of that
+// IST day) or a full timestamp (written on every entry since). Both must parse,
+// or the person reads as inactive forever.
 function lastActiveHours(row) {
   if (!row || !row.last_active_date) return Infinity;
-  const last = new Date(`${row.last_active_date}T00:00:00+05:30`).getTime();
+  const raw = String(row.last_active_date).trim();
+  const last = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? new Date(`${raw}T00:00:00+05:30`).getTime()
+    : sqliteDateToMs(raw) || NaN;
   if (Number.isNaN(last)) return Infinity;
   return Math.max(0, (Date.now() - last) / 36e5);
 }
