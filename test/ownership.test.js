@@ -101,11 +101,14 @@ const ADMIN_ENDPOINTS = [
 const PEOPLE = ['A', 'B', 'C', 'D', 'E'];
 const marker = (who, what) => `zq${who}${what}marker`.toLowerCase();
 
-// Tonight's Question shows other waiting members' answers as anonymous
-// "whispers" by design. Those markers are checked separately: the text may
-// appear, but never with an id, name, email or college attached.
-// Rooms cards are an anonymous public wall, checked the same way.
-const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
+// Shared by design, and only on these endpoints: Tonight's Question shows
+// other members' answers as anonymous "whispers", and Rooms is an anonymous
+// public wall. Each is checked separately for identity fields. Anywhere else,
+// these markers count as a leak.
+const SHARED_BY_DESIGN = {
+  '/api/tonights-question': new Set(['question']),
+  '/api/rooms': new Set(['roomcard', 'roomcomment']),
+};
 
 (async () => {
   const db = await ready();
@@ -166,12 +169,13 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
     if (who === 'C' || who === 'D') return ['A', 'B', 'E'];
     return ['A', 'B', 'C', 'D'];
   };
-  const leakedMarkers = (body, owners) => {
+  const leakedMarkers = (body, owners, endpoint) => {
     const text = JSON.stringify(body).toLowerCase();
+    const shared = SHARED_BY_DESIGN[endpoint] || new Set();
     const found = [];
     for (const o of owners) {
       const re = new RegExp(`zq${o.toLowerCase()}([a-z]+)marker`, 'g');
-      for (const m of text.matchAll(re)) if (!SHARED_BY_DESIGN.has(m[1])) found.push(m[0]);
+      for (const m of text.matchAll(re)) if (!shared.has(m[1])) found.push(m[0]);
     }
     return [...new Set(found)];
   };
@@ -194,6 +198,14 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
     return { status: res.status, body: json === null ? text : json };
   }
 
+  // Whispers are tonight's answers only, and tonight's prompt rotates daily.
+  // Move the seeded answers onto whatever prompt the server shows today.
+  {
+    const tq = await raw(sessions.E, 'GET', '/api/tonights-question');
+    assert.strictEqual(tq.status, 200, JSON.stringify(tq.body));
+    db.prepare('UPDATE tonights_question_entries SET prompt_index = ?').run(tq.body.promptIndex);
+  }
+
   // ── Positive control ─────────────────────────────────────────────────────
   await check('control: A can read partner B\'s unsealed day-1 entry', async () => {
     const res = await call(sessions.A, 'GET', '/api/me');
@@ -208,8 +220,8 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
       const leaks = [];
       for (const p of READ_ENDPOINTS) {
         const res = await raw(sessions[who], 'GET', p);
-        assert.ok(res.status < 500, `${p} returned ${res.status}`);
-        const found = leakedMarkers(res.body, strangersOf(who));
+        if (res.status !== 200) { leaks.push(`${p}: status ${res.status}, so the endpoint was not exercised`); continue; }
+        const found = leakedMarkers(res.body, strangersOf(who), p);
         if (found.length) leaks.push(`${p}: ${found.join(', ')}`);
         if (/v1:[A-Za-z0-9_-]{8,}:/.test(JSON.stringify(res.body))) leaks.push(`${p}: returned ciphertext`);
       }
@@ -259,6 +271,9 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
       assert.strictEqual(res.status, 404, `${viewer} -> ${target}: ${res.status}`);
       assert.deepStrictEqual(leakedMarkers(res.body, [target]), []);
     }
+    // Control: the partner does see the shelf (the film, never the memory).
+    const partner = await raw(sessions.A, 'GET', `/api/shelf/user/${ids.B}`);
+    assert.strictEqual(partner.status, 200, JSON.stringify(partner.body));
     const missing = await raw(sessions.A, 'GET', '/api/shelf/user/999999');
     assert.strictEqual(missing.status, 404);
   });
@@ -276,6 +291,10 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
     await raw(sessions.C, 'POST', '/api/nudge/dismiss', { nudgeId: rowIds.nudge.A });
     const row = db.prepare('SELECT dismissed FROM nudges WHERE id = ?').get(rowIds.nudge.A);
     assert.strictEqual(row.dismissed, 0);
+    // Control: C can dismiss C's own nudge.
+    const own = await raw(sessions.C, 'POST', '/api/nudge/dismiss', { nudgeId: rowIds.nudge.C });
+    assert.strictEqual(own.status, 200, JSON.stringify(own.body));
+    assert.strictEqual(db.prepare('SELECT dismissed FROM nudges WHERE id = ?').get(rowIds.nudge.C).dismissed, 1);
   });
 
   await check('writes: C cannot verify A\'s payment order, even with a valid signature', async () => {
@@ -325,40 +344,77 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
   });
 
   await check('writes: C\'s report names C\'s own partner, never A', async () => {
-    await raw(sessions.C, 'POST', '/api/report', {
+    const res = await raw(sessions.C, 'POST', '/api/report', {
       day: 1, reason: 'ownership test', category: 'entry', reported_user_id: ids.A, match_id: matchAB,
     });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     const rows = db.prepare('SELECT reported_user_id, match_id FROM reports WHERE reporter_id = ?').all(ids.C);
-    for (const r of rows) {
-      assert.notStrictEqual(r.reported_user_id, ids.A);
-      assert.notStrictEqual(r.match_id, matchAB);
-    }
+    assert.strictEqual(rows.length, 1, 'exactly one report saved for C');
+    assert.strictEqual(rows[0].reported_user_id, ids.D);
+    assert.strictEqual(rows[0].match_id, matchCD);
   });
 
   await check('writes: profile updates ignore a smuggled user id', async () => {
-    await raw(sessions.C, 'POST', '/api/profile/basics', { id: ids.A, user_id: ids.A, name: 'Hijacked', college: 'Hijack U', year: '1st' });
-    await raw(sessions.C, 'POST', '/api/push/preferences', { user_id: ids.A, preferences: { enabled: false } });
-    const a = db.prepare('SELECT name, college, push_preferences FROM users WHERE id = ?').get(ids.A);
+    // Profile edits are only open before matching, so E (unmatched) is the caller.
+    const smuggle = { id: ids.A, user_id: ids.A, userId: ids.A };
+    const profile = await raw(sessions.E, 'POST', '/api/profile', { ...smuggle, name: 'Renamed E', college: 'Second College', year: '3rd' });
+    assert.strictEqual(profile.status, 200, JSON.stringify(profile.body));
+    db.prepare("UPDATE users SET college = 'not provided' WHERE id = ?").run(ids.E);
+    const basics = await raw(sessions.E, 'POST', '/api/profile/basics', { ...smuggle, college: 'Third College', year: '4th' });
+    assert.strictEqual(basics.status, 200, JSON.stringify(basics.body));
+    const prefs = await raw(sessions.E, 'POST', '/api/push/preferences', { ...smuggle, preferences: { enabled: false } });
+    assert.strictEqual(prefs.status, 200, JSON.stringify(prefs.body));
+    const e = db.prepare('SELECT name, college, year, push_preferences FROM users WHERE id = ?').get(ids.E);
+    assert.deepStrictEqual([e.name, e.college, e.year], ['Renamed E', 'Third College', '4th'], 'control: E\'s own profile changed');
+    assert.ok(String(e.push_preferences).includes('"enabled":false'), 'control: E\'s own preferences changed');
+    const a = db.prepare('SELECT name, college, year, push_preferences FROM users WHERE id = ?').get(ids.A);
     assert.strictEqual(a.name, 'Person A');
     assert.strictEqual(a.college, 'College A');
+    assert.strictEqual(a.year, '2nd');
     assert.ok(!String(a.push_preferences || '').includes('"enabled":false'), 'A\'s push preferences changed');
   });
 
   await check('writes: shelf writes go to the caller even with a smuggled user id', async () => {
-    await raw(sessions.C, 'PUT', '/api/shelf/film', { user_id: ids.A, title: 'C film' });
-    await raw(sessions.C, 'DELETE', '/api/shelf/book', { user_id: ids.A });
+    const put = await raw(sessions.C, 'PUT', '/api/shelf/film', { user_id: ids.A, title: 'C film' });
+    assert.strictEqual(put.status, 200, JSON.stringify(put.body));
+    assert.strictEqual(db.prepare("SELECT title FROM shelf_items WHERE user_id = ? AND kind = 'film'").get(ids.C).title, 'C film',
+      'control: C\'s own film changed');
+    const del = await raw(sessions.C, 'DELETE', '/api/shelf/film', { user_id: ids.A });
+    assert.strictEqual(del.status, 200, JSON.stringify(del.body));
+    assert.strictEqual(db.prepare("SELECT COUNT(*) AS c FROM shelf_items WHERE user_id = ? AND kind = 'film'").get(ids.C).c, 0,
+      'control: C\'s own film was deleted');
     assert.strictEqual(db.prepare("SELECT title FROM shelf_items WHERE user_id = ? AND kind = 'film'").get(ids.A).title, marker('A', 'shelf'));
   });
 
-  await check('writes: C blocking and switching partner leaves A+B\'s match untouched', async () => {
+  await check('writes: blocking with smuggled ids blocks the caller\'s own partner only', async () => {
     const before = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchAB);
-    await raw(sessions.C, 'POST', '/api/block-partner', { match_id: matchAB, user_id: ids.A, reason: 'ownership test' });
-    await raw(sessions.C, 'POST', '/api/switch-partner', { match_id: matchAB, user_id: ids.A, reason: 'ownership test' });
+    const res = await raw(sessions.C, 'POST', '/api/block-partner', { match_id: matchAB, user_id: ids.A, reason: 'ownership test' });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.ok(db.prepare('SELECT id FROM blocked_users WHERE blocker_id = ? AND blocked_user_id = ?').get(ids.C, ids.D),
+      'control: C blocked D');
     assert.deepStrictEqual(db.prepare('SELECT * FROM matches WHERE id = ?').get(matchAB), before);
     assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM blocked_users WHERE blocker_id = ? AND blocked_user_id IN (?, ?)')
       .get(ids.C, ids.A, ids.B).c, 0);
     assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM entries WHERE match_id = ?').get(matchAB).c, 2,
       'A+B\'s entries changed');
+  });
+
+  await check('writes: switching with smuggled ids ends the caller\'s own match only', async () => {
+    // F's partner G has been quiet for ten days, so F may switch.
+    const f = createUser({ name: 'Person F', email: 'owner-f@test.example', college: 'College F', archetype: 'protector' });
+    const g = createUser({ name: 'Person G', email: 'owner-g@test.example', college: 'College G', archetype: 'connector',
+      lastActive: new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10) });
+    const matchFG = db.prepare("INSERT INTO matches (user1_id, user2_id, started_at) VALUES (?, ?, datetime('now', '-10 days'))")
+      .run(f, g).lastInsertRowid;
+    const fSession = await login('owner-f@test.example');
+    const before = db.prepare('SELECT * FROM matches WHERE id = ?').get(matchAB);
+    const res = await raw(fSession, 'POST', '/api/switch-partner', { match_id: matchAB, matchId: matchAB, user_id: ids.A, reason: 'ownership test' });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.strictEqual(db.prepare('SELECT id FROM matches WHERE id = ?').get(matchFG), undefined, 'control: F\'s match ended');
+    assert.deepStrictEqual(db.prepare('SELECT * FROM matches WHERE id = ?').get(matchAB), before);
+    assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM entries WHERE match_id = ?').get(matchAB).c, 2,
+      'A+B\'s entries changed');
+    assert.strictEqual(db.prepare('SELECT switch_count FROM users WHERE id = ?').get(ids.A).switch_count, 0, 'A\'s switch count changed');
   });
 
   // ── Email unsubscribe link is bound to its user ──────────────────────────
