@@ -108,6 +108,7 @@ check('encrypt_text() stores ciphertext and every read returns plain text', () =
   assert.strictEqual([...db.prepare('SELECT text FROM entries').iterate()][0].text, 'day one words');
   assert.strictEqual(db.prepare('SELECT text FROM entries').pluck().get(), 'day one words');
   assert.deepStrictEqual(db.prepare('SELECT day, text FROM entries').raw().get(), [1, 'day one words']);
+  assert.deepStrictEqual(db.prepare('SELECT e.day, e.text AS t FROM entries e').expand().get(), { entries: { day: 1, t: 'day one words' } });
   assert.strictEqual(db.prepare('SELECT mood FROM entries').get().mood, '🌓', 'other columns untouched');
   db.close();
 }));
@@ -218,8 +219,14 @@ check('a dropped key check table with ciphertext from another key is refused', (
   });
   assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, before, 'row untouched');
   withKey(KEY, () => {
+    const exec = db.exec.bind(db);
+    let vacuumed = false;
+    db.exec = (sql) => { if (/VACUUM/.test(sql)) vacuumed = true; return exec(sql); };
     assert.doesNotThrow(() => crypto.encryptExistingRows(db), 'the original key is accepted and the key check rewritten');
+    db.exec = exec;
+    assert.ok(vacuumed, 'cleanup runs after rebuilding the key check');
     assert.strictEqual(raw(db, 'SELECT COUNT(*) AS n FROM entry_encryption_check').get().n, 1);
+    assert.strictEqual(raw(db, 'SELECT scrub_pending FROM entry_encryption_check').get().scrub_pending, 0, 'cleanup ran after the rebuild');
     assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'keep me');
   });
   db.close();
@@ -285,6 +292,7 @@ check('an altered entry fails to read instead of showing scrambled text', () => 
   assert.throws(() => db.prepare('SELECT e.text AS t FROM entries e').all(), 'aliased column is still strict');
   assert.throws(() => db.prepare('SELECT text FROM entries').pluck().get());
   assert.throws(() => db.prepare('SELECT id, text FROM entries').raw().get());
+  assert.throws(() => db.prepare('SELECT text FROM entries').expand().get(), 'expanded rows are strict too');
   db.close();
 }));
 
@@ -297,6 +305,7 @@ check('a truncated payload in an encrypted column fails to read', () => withKey(
   assert.throws(() => db.prepare('SELECT * FROM entries').get(), /Malformed/);
   assert.throws(() => db.prepare('SELECT text FROM entries').pluck().get(), /Malformed/);
   assert.throws(() => db.prepare('SELECT id, text FROM entries').raw().get(), /Malformed/);
+  assert.throws(() => db.prepare('SELECT e.text AS t FROM entries e').expand().get(), /Malformed/);
   db.prepare('INSERT INTO users (name) VALUES (?)').run(truncated);
   assert.strictEqual(db.prepare('SELECT name FROM users').get().name, truncated, 'other columns read as stored');
   db.close();
