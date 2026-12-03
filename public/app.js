@@ -3921,8 +3921,9 @@ async function submitComment(day) {
   const text = textarea ? textarea.value.trim() : '';
   if (!text) { toast('Write something first'); return; }
   try {
-    await api('POST', '/comment', { day, text });
+    const result = await api('POST', '/comment', { day, text });
     await loadState();
+    if (result && result.safety && result.safety.crisis) showSafety();
     // Re-open the same entry detail to show the saved comment
     const idx = state.entries.findIndex(e => e.day === day);
     if (idx >= 0) showEntryDetail(idx);

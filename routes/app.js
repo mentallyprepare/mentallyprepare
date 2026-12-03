@@ -971,6 +971,18 @@ function registerAppRoutes(app, deps) {
       if (text.length > 500) return res.status(400).json({ error: 'Comment too long (max 500 chars)' });
       if (!day || day < 1 || day > 21) return res.status(400).json({ error: 'Invalid day' });
 
+      // A reply goes straight to the partner, so contact details are refused with
+      // no override: swapping them is what the Day 21 reveal is for.
+      const safety = scanForSafety(text);
+      if (safety.pii) {
+        return res.status(422).json({
+          error: 'Keep contact details for the Day 21 reveal. Take them out to send this reply.',
+          code: 'contact_in_reply',
+          safety: { pii: true, piiFlags: safety.piiFlags }
+        });
+      }
+      if (safety.crisis && trackEvent) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'partner_reply' });
+
       const match = stmts.getMatch.get(userId, userId);
       if (!match) return res.status(400).json({ error: 'No match found' });
 
@@ -982,7 +994,8 @@ function registerAppRoutes(app, deps) {
       if (!partnerEntry) return res.status(400).json({ error: 'No partner entry to comment on' });
 
       stmts.upsertComment.run(userId, match.id, day, text.trim());
-      res.json({ ok: true });
+      const crisisData = safety.crisis ? getCrisisPayload(req) : null;
+      res.json({ ok: true, safety: { crisis: safety.crisis, helplines: crisisData ? crisisData.helplines : null } });
     } catch (e) {
       console.error('Comment error:', e);
       res.status(500).json({ error: 'Failed to save comment' });
