@@ -3025,7 +3025,7 @@ async function sendGentlePush(row, type, body, url = '/app') {
     console.log('Push notification sent', { userId: row.id, type });
     return true;
   } catch (e) {
-    if (e && (e.statusCode === 404 || e.statusCode === 410)) {
+    if (isDeadPushSubscription(e)) {
       stmts.updatePushSub.run(null, row.id);
       console.warn('Push subscription expired, cleared for user', row.id);
     } else {
@@ -3039,6 +3039,13 @@ async function sendGentlePush(row, type, body, url = '/app') {
     }
     return false;
   }
+}
+
+// 404/410: the browser dropped the subscription. 403: it was made with
+// different VAPID keys, so every send fails until the device subscribes again.
+// Clearing it lets the app subscribe afresh on the user's next visit.
+function isDeadPushSubscription(e) {
+  return !!(e && (e.statusCode === 404 || e.statusCode === 410 || e.statusCode === 403));
 }
 
 function lastActiveHours(row) {
@@ -3082,7 +3089,7 @@ async function sendInactivePushReminders(hours, type) {
 }
 
 // Admin broadcast — send a message to every saved push subscription.
-// Mirrors sendGentlePush's dead-subscription cleanup (invalid JSON + 404/410).
+// Mirrors sendGentlePush's dead-subscription cleanup (invalid JSON + 404/410/403).
 async function broadcastPush(message) {
   if (!vapidKeys) return { ok: false, error: 'Push not configured', sent: 0, failed: 0, total: 0 };
   const rows = stmts.getAllPushUsers.all();
@@ -3107,7 +3114,7 @@ async function broadcastPush(message) {
       }));
       sent++;
     } catch (e) {
-      if (e && (e.statusCode === 404 || e.statusCode === 410)) {
+      if (isDeadPushSubscription(e)) {
         stmts.updatePushSub.run(null, row.id);
         console.warn('Push subscription expired, cleared for user', row.id);
       } else {

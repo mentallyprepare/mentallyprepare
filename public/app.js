@@ -127,7 +127,11 @@ function normalizeState(data) {
   return data;
 }
 async function loadState() {
-  try { state = normalizeState(await api('GET', '/me', null, { timeoutMs: 5000 })); return true; }
+  try {
+    state = normalizeState(await api('GET', '/me', null, { timeoutMs: 5000 }));
+    maybeRepairPush();
+    return true;
+  }
   catch { state = null; return false; }
 }
 
@@ -4228,20 +4232,36 @@ document.addEventListener('visibilitychange', function() {
 // ═══════════════════════════════════════
 // PUSH SUBSCRIPTION HELPER
 // ═══════════════════════════════════════
-async function subscribeToPush() {
+// True when the browser's subscription was made with this server key. One
+// made with an older key fails every send, so it has to be replaced.
+function subscriptionUsesKey(sub, keyBytes) {
+  const current = sub && sub.options && sub.options.applicationServerKey;
+  if (!current) return true; // the browser does not say; keep it
+  const bytes = new Uint8Array(current);
+  if (bytes.length !== keyBytes.length) return false;
+  for (let i = 0; i < bytes.length; i++) if (bytes[i] !== keyBytes[i]) return false;
+  return true;
+}
+
+async function subscribeToPush(silent) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return false;
     const reg = await navigator.serviceWorker.ready;
     const res = await fetch('/api/push/public-key');
     if (!res.ok) {
-      toast('We could not turn on notifications. Please try again.');
+      if (!silent) toast('We could not turn on notifications. Please try again.');
       return false;
     }
     const { publicKey } = await res.json();
+    const keyBytes = urlBase64ToUint8Array(publicKey);
     let sub = await reg.pushManager.getSubscription();
+    if (sub && !subscriptionUsesKey(sub, keyBytes)) {
+      await sub.unsubscribe().catch(() => {});
+      sub = null;
+    }
     if (!sub) sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey)
+      applicationServerKey: keyBytes
     });
     const save = await fetch('/api/push/subscribe', {
       method: 'POST',
@@ -4257,9 +4277,23 @@ async function subscribeToPush() {
     return true;
   } catch (e) {
     console.error('[Push] subscribeToPush failed:', { name: e && e.name, message: e && e.message, error: e });
-    toast('We could not turn on notifications. Please try again.');
+    if (!silent) toast('We could not turn on notifications. Please try again.');
     return false;
   }
+}
+
+// The server drops a subscription that stops working. If this device still
+// has permission and the person never turned notifications off, subscribe
+// again quietly, once per page load.
+let pushRepairTried = false;
+function maybeRepairPush() {
+  if (pushRepairTried || !state || !state.user || state.user.pushSubscribed) return;
+  const prefs = state.user.pushPreferences;
+  if (prefs && prefs.enabled === false) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  pushRepairTried = true;
+  subscribeToPush(true);
 }
 
 function urlBase64ToUint8Array(base64String) {
