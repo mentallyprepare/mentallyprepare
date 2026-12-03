@@ -218,6 +218,13 @@ check('a dropped key check table with ciphertext from another key is refused', (
     assert.throws(() => crypto.encryptExistingRows(db), /cannot open/);
   });
   assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, before, 'row untouched');
+  const damaged = before.slice(0, 25);
+  raw(db, 'INSERT INTO entries (user_id, day, text) VALUES (2, 1, ?)').run(damaged);
+  withKey(KEY, () => {
+    assert.throws(() => crypto.encryptExistingRows(db), /entries\.text \(id 2\)/, 'a damaged row beside readable ciphertext is refused');
+  });
+  assert.strictEqual(raw(db, 'SELECT text FROM entries WHERE id = 2').get().text, damaged, 'damaged row untouched');
+  raw(db, 'DELETE FROM entries WHERE id = 2').run();
   withKey(KEY, () => {
     const exec = db.exec.bind(db);
     let vacuumed = false;
