@@ -10,7 +10,7 @@ Two matched pairs (A+B, C+D) and one unmatched member (E). Every private table i
 
 | Area | Check |
 |---|---|
-| Reads | 20 member GET endpoints, called as each of the five members, return no other member's private text (partner content is allowed only for the partner). |
+| Reads | 20 member GET endpoints, called as each of the five members, return no other member's private text (partner content is allowed only for the partner) and no ciphertext. The server runs with `ENTRIES_ENCRYPTION_KEY` set, as production does. |
 | Partner shelf | `/api/shelf/user/:id` returns 404 for strangers, unmatched members and unknown ids. |
 | Row ids | C cannot delete A's Silent Room line, dismiss A's nudge, verify A's payment order (even with a valid provider signature) or answer a wall match request addressed to A. |
 | Smuggled ids | Entries, replies, reactions, reports, profile, push preferences, shelf, block and switch ignore `user_id` / `match_id` in the body and act on the caller's own match. |

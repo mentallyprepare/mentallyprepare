@@ -22,6 +22,13 @@
 const assert = require('assert');
 const crypto = require('crypto');
 const { startServer } = require('./helpers/server-harness');
+const entryCrypto = require('../lib/entry-crypto');
+
+// Run with journal encryption on, as production does. Private writing is
+// seeded as ciphertext, and the leak checks look for the decrypted text.
+process.env.ENTRIES_ENCRYPTION_KEY = entryCrypto.generateKey();
+const enc = (t) => entryCrypto.encrypt(t);
+const dec = (t) => entryCrypto.decrypt(t);
 
 process.env.WALL_ENABLED = 'true';
 process.env.ROOMS_ENABLED = 'true';
@@ -135,13 +142,13 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
   for (const who of PEOPLE) {
     const id = ids[who];
     if (matchOf[who]) {
-      seed.entry.run(id, matchOf[who], marker(who, 'entry'), 'x', marker(who, 'prompt'));
-      seed.comment.run(id, matchOf[who], marker(who, 'reply'));
+      seed.entry.run(id, matchOf[who], enc(marker(who, 'entry')), 'x', marker(who, 'prompt'));
+      seed.comment.run(id, matchOf[who], enc(marker(who, 'reply')));
       rowIds.nudge[who] = seed.nudge.run(id, matchOf[who], marker(who, 'nudge')).lastInsertRowid;
     } else {
-      seed.waiting.run(id, marker(who, 'waiting'));
+      seed.waiting.run(id, enc(marker(who, 'waiting')));
     }
-    seed.tq.run(id, marker(who, 'question'));
+    seed.tq.run(id, enc(marker(who, 'question')));
     seed.shelf.run(id, marker(who, 'shelf'), marker(who, 'shelfdetail'));
     rowIds.silent[who] = `silent-${who}`;
     seed.silent.run(rowIds.silent[who], id, marker(who, 'silent'));
@@ -204,6 +211,7 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
         assert.ok(res.status < 500, `${p} returned ${res.status}`);
         const found = leakedMarkers(res.body, strangersOf(who));
         if (found.length) leaks.push(`${p}: ${found.join(', ')}`);
+        if (/v1:[A-Za-z0-9_-]{8,}:/.test(JSON.stringify(res.body))) leaks.push(`${p}: returned ciphertext`);
       }
       assert.deepStrictEqual(leaks, []);
     });
@@ -312,7 +320,7 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
     assert.strictEqual(countOn('entries', matchCD, ids.C), 2, 'C\'s new entry was not saved on C+D');
     assert.strictEqual(countOn('reactions', matchCD, ids.C), 1, 'C\'s reaction was not saved on C+D');
     assert.strictEqual(
-      db.prepare('SELECT text FROM comments WHERE user_id = ? AND match_id = ? AND day = 1').get(ids.A, matchAB).text,
+      dec(db.prepare('SELECT text FROM comments WHERE user_id = ? AND match_id = ? AND day = 1').get(ids.A, matchAB).text),
       marker('A', 'reply'), 'A\'s reply was overwritten');
   });
 
@@ -402,7 +410,7 @@ const SHARED_BY_DESIGN = new Set(['question', 'roomcard', 'roomcomment']);
       assert.ok(u && u.account_status !== 'deleted', `${who} was affected`);
     }
     assert.strictEqual(
-      db.prepare('SELECT text FROM entries WHERE user_id = ? AND match_id = ?').get(ids.A, matchAB).text,
+      dec(db.prepare('SELECT text FROM entries WHERE user_id = ? AND match_id = ?').get(ids.A, matchAB).text),
       marker('A', 'entry'));
   });
 
