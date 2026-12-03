@@ -311,6 +311,41 @@ check('a truncated payload in an encrypted column fails to read', () => withKey(
   db.close();
 }));
 
+check('startup stops on altered ciphertext instead of re-encrypting it', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('real words');
+  crypto.encryptExistingRows(db);
+  const parts = raw(db, 'SELECT text FROM entries').get().text.split(':');
+  const ct = Buffer.from(parts[3], 'base64url'); ct[0] ^= 1; parts[3] = ct.toString('base64url');
+  const altered = parts.join(':');
+  raw(db, 'UPDATE entries SET text = ?').run(altered);
+  assert.throws(() => crypto.encryptExistingRows(db), /entries\.text \(id 1\).*cannot open/);
+  assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, altered, 'row untouched');
+  db.close();
+}));
+
+check('without a key, encrypted entries fail to read instead of showing ciphertext', () => {
+  const db = withKey(KEY, () => {
+    const d = makeDb();
+    d.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('real words');
+    return d;
+  });
+  withKey(null, () => {
+    assert.throws(() => db.prepare('SELECT * FROM entries').get(), /not set/);
+    assert.throws(() => db.prepare('SELECT text FROM entries').pluck().get(), /not set/);
+    assert.throws(() => db.prepare('SELECT id, text FROM entries').raw().all(), /not set/);
+    assert.throws(() => [...db.prepare('SELECT text FROM entries').iterate()], /not set/);
+    raw(db, 'DELETE FROM entries').run();
+    db.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, ?)').run('v1: plain words');
+    assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'v1: plain words', 'plain text still reads');
+    const lookalike = `v1:${'A'.repeat(16)}:${'B'.repeat(22)}:AAAA`;
+    db.prepare('INSERT INTO users (name) VALUES (?)').run(lookalike);
+    assert.strictEqual(db.prepare('SELECT name FROM users').get().name, lookalike, 'other columns read as stored');
+  });
+  db.close();
+});
+
 check('a failed log checkpoint leaves the cleanup due', () => withKey(KEY, () => {
   const db = makeDb();
   crypto.encryptExistingRows(db);
