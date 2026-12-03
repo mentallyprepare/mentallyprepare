@@ -766,7 +766,9 @@ function registerAppRoutes(app, deps) {
       if (text.length > 5000) return res.status(400).json({ error: 'Entry too long (max 5000 chars)' });
 
       const safety = scanForSafety(text);
-      if (safety.crisis && trackEvent) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'journal_entry' });
+      // Counted once: not on the first try that stops to ask about personal
+      // details, only on the save (or the confirmed retry).
+      if (safety.crisis && trackEvent && !(safety.pii && !piiConfirmed)) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'journal_entry' });
       if (safety.pii && !piiConfirmed) {
         return res.status(422).json({
           error: 'This may reveal who you are. Please remove personal details to keep this space anonymous.',
@@ -1001,7 +1003,9 @@ function registerAppRoutes(app, deps) {
       const safety = scanForSafety(text);
       // Crisis help goes back with every answer, including a refusal, so a
       // reply that also holds contact details never hides the helplines.
-      if (safety.crisis && trackEvent) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'partner_reply' });
+      // Counted once: not on a first try that stops to ask for confirmation.
+      const awaitingConfirmation = safety.pii && !safety.contactDetails && !(req.body && req.body.piiConfirmed === true);
+      if (safety.crisis && trackEvent && !awaitingConfirmation) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'partner_reply' });
       const crisisData = safety.crisis ? getCrisisPayload(req) : null;
       const crisisSafety = { crisis: safety.crisis, helplines: crisisData ? crisisData.helplines : null };
       if (safety.contactDetails) {
