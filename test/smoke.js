@@ -833,6 +833,20 @@ async function run() {
     ok('Silent Room presence uses IST day boundary');
   } catch (e) { fail('Silent Room presence uses IST day boundary', e); }
 
+  // I-4. Silent Room day boundaries (presence and the 3-a-day limit) are IST midnight
+  try {
+    const silentSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'silent.js'), 'utf8');
+    const bare = silentSrc.match(/datetime\('now',\s*'start of day'\)/g) || [];
+    assert.strictEqual(bare.length, 0, 'no UTC start-of-day boundary left in routes/silent.js');
+    const boundary = db.prepare("SELECT datetime('now', '+5 hours', '+30 minutes', 'start of day', '-5 hours', '-30 minutes') AS b").get().b;
+    const IST_MS = 330 * 60 * 1000;
+    const istMidnight = new Date(Date.now() + IST_MS);
+    istMidnight.setUTCHours(0, 0, 0, 0);
+    const expected = new Date(istMidnight.getTime() - IST_MS).toISOString().slice(0, 19).replace('T', ' ');
+    assert.strictEqual(boundary, expected, 'boundary is the most recent midnight IST');
+    ok('Silent Room day boundaries use IST midnight');
+  } catch (e) { fail('Silent Room day boundaries use IST midnight', e); }
+
   // ═══════════════════════════════════════
   // REGRESSION TESTS (R-1 through R-26)
   // ═══════════════════════════════════════

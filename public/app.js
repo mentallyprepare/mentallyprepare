@@ -2994,7 +2994,7 @@ function renderProfile() {
       </div>
     </div>
     <div class="traits">
-      <div class="sec-ey">ECP-11 Profile</div>
+      <div class="sec-ey">ECP-11 &middot; Emotional Connection Profile</div>
       ${['Openness','Awareness','Guard','Reciprocity'].map((name,i) => {
         const val = [s.openness, s.awareness, s.guard, s.reciprocity][i];
         return `<div class="trait" style="margin-bottom:13px;"><div class="trait-top"><span class="trait-name">${name}</span><span class="trait-pct" style="font-size:12px;color:var(--rose-l);font-family:'Playfair Display',serif;">${val}%</span></div><div class="trait-track"><div class="trait-fill-p" style="width:${val}%"></div></div></div>`;
