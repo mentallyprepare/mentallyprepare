@@ -21,6 +21,8 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { startServer } = require('./helpers/server-harness');
 const entryCrypto = require('../lib/entry-crypto');
 
@@ -63,7 +65,7 @@ const READ_ENDPOINTS = [
 
 // Endpoints that must refuse a request with no session. Bodies are irrelevant:
 // the session check runs first.
-const AUTH_REQUIRED = [
+const AUTH_REQUIRED_LISTED = [
   // /api/presence is a public "someone wrote recently" signal with no user data.
   ...READ_ENDPOINTS.filter((p) => p !== '/api/presence').map((p) => ['GET', p]),
   ['POST', '/api/entry'], ['POST', '/api/comment'], ['POST', '/api/react'],
@@ -81,11 +83,35 @@ const AUTH_REQUIRED = [
   ['POST', '/api/wall/post'], ['POST', '/api/wall/react'], ['POST', '/api/wall/match-request'], ['POST', '/api/wall/match-respond'],
   ['GET', '/api/rooms/ownership/cards'], ['POST', '/api/rooms/ownership/cards'], ['GET', '/api/cards/1/comments'],
   ['POST', '/api/cards/1/comments'], ['POST', '/api/cards/1/react'], ['POST', '/api/comments/1/report'],
-  ['DELETE', '/api/account'],
+  ['DELETE', '/api/account'], ['GET', '/api/silent/presence'],
 ];
+const AUTH_REQUIRED = withRoutes(AUTH_REQUIRED_LISTED, 'requireAuth');
+
+// Every route registered with a given guard in server.js and routes/*.js,
+// with path parameters filled in, so a new route is covered as soon as it
+// exists. The hand lists below stay as a floor in case a registration spans
+// lines the scan cannot read.
+function routesGuardedBy(guard, pathPattern) {
+  const root = path.join(__dirname, '..');
+  const files = ['server.js', ...fs.readdirSync(path.join(root, 'routes')).filter((f) => f.endsWith('.js')).map((f) => path.join('routes', f))];
+  const sample = { slug: 'ownership', id: '1', cardId: '1', commentId: '1', userId: '1' };
+  const found = [];
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    for (const m of src.matchAll(/app\.(get|post|put|delete|patch)\(\s*['"`]([^'"`]+)['"`]([^\n]*)/g)) {
+      if (!new RegExp(`\\b${guard}\\b`).test(m[3]) && !(pathPattern && pathPattern.test(m[2]))) continue;
+      found.push([m[1].toUpperCase(), m[2].replace(/:(\w+)/g, (_, k) => sample[k] || 'x')]);
+    }
+  }
+  return found;
+}
+function withRoutes(list, guard, pathPattern) {
+  const seen = new Set(list.map(([m, p]) => `${m} ${p}`));
+  return [...list, ...routesGuardedBy(guard, pathPattern).filter(([m, p]) => !seen.has(`${m} ${p}`) && seen.add(`${m} ${p}`))];
+}
 
 // Admin endpoints a member session must not reach.
-const ADMIN_ENDPOINTS = [
+const ADMIN_ENDPOINTS_LISTED = [
   ['GET', '/admin/me'], ['GET', '/admin/users'], ['GET', '/admin/reports'], ['GET', '/admin/stats'],
   ['GET', '/admin/export'], ['GET', '/admin/logs'], ['GET', '/admin/activity'], ['GET', '/admin/matches-debug'],
   ['GET', '/admin/return-prompt/preview'], ['GET', '/admin/silent-pending'],
@@ -97,6 +123,11 @@ const ADMIN_ENDPOINTS = [
   ['POST', '/admin/reauth-campaign/start'], ['POST', '/admin/return-prompt/start'], ['POST', '/api/admin/invite'],
   ['POST', '/api/push/send-all'],
 ];
+// Every /admin/* and /api/admin/* route counts as admin even if its guard is
+// removed, except signing in and out and the two static HTML shells, which
+// hold no data and load it through the guarded routes.
+const ADMIN_ENDPOINTS = withRoutes(ADMIN_ENDPOINTS_LISTED, 'requireAdmin',
+  /^\/(api\/)?admin\/(?!(login|logout|reminders|return-prompt)$)/);
 
 const PEOPLE = ['A', 'B', 'C', 'D', 'E'];
 const marker = (who, what) => `zq${who}${what}marker`.toLowerCase();
@@ -455,6 +486,7 @@ const SHARED_BY_DESIGN = {
       if (found.length) open.push(`${method} ${p} leaked ${found.join(', ')}`);
     }
     assert.deepStrictEqual(open, []);
+    assert.ok(AUTH_REQUIRED.some(([m, p]) => m === 'GET' && p === '/api/silent/presence'), 'control: the route scan found member routes');
   });
 
   await check('no session: a forged session cookie is refused', async () => {
@@ -471,6 +503,7 @@ const SHARED_BY_DESIGN = {
       if (![401, 403].includes(res.status)) open.push(`${method} ${p} -> ${res.status}`);
     }
     assert.deepStrictEqual(open, []);
+    assert.ok(ADMIN_ENDPOINTS.length > ADMIN_ENDPOINTS_LISTED.length, 'control: the route scan found admin routes');
     assert.ok(db.prepare('SELECT id FROM users WHERE id = ?').get(ids.C), 'C still exists');
   });
 
