@@ -189,6 +189,21 @@ check('a key check that is not real ciphertext is refused', () => withKey(KEY, (
   db.close();
 }));
 
+check('a key check table with its row deleted is refused', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('keep me');
+  crypto.encryptExistingRows(db);
+  const before = raw(db, 'SELECT text FROM entries').get().text;
+  raw(db, 'DELETE FROM entry_encryption_check').run();
+  withKey(crypto.generateKey(), () => {
+    assert.throws(() => crypto.encryptExistingRows(db), /key check row is missing/);
+  });
+  assert.throws(() => crypto.encryptExistingRows(db), /key check row is missing/);
+  assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, before, 'row untouched');
+  assert.strictEqual(raw(db, 'SELECT COUNT(*) AS n FROM entry_encryption_check').get().n, 0, 'no new key check written');
+  db.close();
+}));
+
 check('an interrupted cleanup is finished on the next start', () => withKey(KEY, () => {
   const db = makeDb();
   crypto.encryptExistingRows(db);
@@ -236,6 +251,20 @@ check('an altered entry fails to read instead of showing scrambled text', () => 
   assert.throws(() => db.prepare('SELECT e.text AS t FROM entries e').all(), 'aliased column is still strict');
   assert.throws(() => db.prepare('SELECT text FROM entries').pluck().get());
   assert.throws(() => db.prepare('SELECT id, text FROM entries').raw().get());
+  db.close();
+}));
+
+check('a truncated payload in an encrypted column fails to read', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+  db.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('real words');
+  const truncated = raw(db, 'SELECT text FROM entries').get().text.slice(0, 20);
+  raw(db, 'UPDATE entries SET text = ?').run(truncated);
+  assert.throws(() => db.prepare('SELECT * FROM entries').get(), /Malformed/);
+  assert.throws(() => db.prepare('SELECT text FROM entries').pluck().get(), /Malformed/);
+  assert.throws(() => db.prepare('SELECT id, text FROM entries').raw().get(), /Malformed/);
+  db.prepare('INSERT INTO users (name) VALUES (?)').run(truncated);
+  assert.strictEqual(db.prepare('SELECT name FROM users').get().name, truncated, 'other columns read as stored');
   db.close();
 }));
 
