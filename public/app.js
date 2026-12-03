@@ -3921,7 +3921,9 @@ async function submitComment(day) {
   const text = textarea ? textarea.value.trim() : '';
   if (!text) { toast('Write something first'); return; }
   try {
-    const result = await api('POST', '/comment', { day, text });
+    const result = await postWithPiiConfirm('/comment', { day, text },
+      'This may reveal who you are to your partner. Please remove names or contact details. Send only if you understand the risk.');
+    if (!result) return;
     await loadState();
     if (result && result.safety && result.safety.crisis) showSafety();
     // Re-open the same entry detail to show the saved comment

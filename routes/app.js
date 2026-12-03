@@ -965,6 +965,14 @@ function registerAppRoutes(app, deps) {
     }
   });
 
+  // A partner who withdrew consent no longer shares writing, so new replies
+  // and reactions to their old entries are not delivered either.
+  const PARTNER_WITHDRAWN_MESSAGE = 'Your partner has stopped sharing, so replies are paused.';
+  function partnerHasWithdrawn(partnerId) {
+    const partner = stmts.getUserById.get(partnerId);
+    return !!(partner && partner.consent_withdrawn_at);
+  }
+
   app.post('/api/comment', apiLimiter, requireAuth, (req, res) => {
     try {
       const userId = req.session.userId;
@@ -973,14 +981,23 @@ function registerAppRoutes(app, deps) {
       if (text.length > 500) return res.status(400).json({ error: 'Comment too long (max 500 chars)' });
       if (!day || day < 1 || day > 21) return res.status(400).json({ error: 'Invalid day' });
 
-      // A reply goes straight to the partner, so contact details are refused with
-      // no override: swapping them is what the Day 21 reveal is for.
+      // A reply goes straight to the partner. Unmistakable contact details are
+      // refused with no override: swapping them is what the Day 21 reveal is
+      // for. Looser matches ("instagram: kavya", "in hostel 4") can be ordinary
+      // writing, so the writer may confirm and send, as with entries.
       const safety = scanForSafety(text);
-      if (safety.pii) {
+      if (safety.contactDetails) {
         return res.status(422).json({
           error: 'Keep contact details for the Day 21 reveal. Take them out to send this reply.',
           code: 'contact_in_reply',
           safety: { pii: true, piiFlags: safety.piiFlags }
+        });
+      }
+      if (safety.pii && !(req.body && req.body.piiConfirmed === true)) {
+        return res.status(422).json({
+          error: 'This may reveal who you are. Please remove personal details to keep this space anonymous.',
+          code: 'pii_detected',
+          piiFlags: safety.piiFlags
         });
       }
       if (safety.crisis && trackEvent) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'partner_reply' });
@@ -992,6 +1009,7 @@ function registerAppRoutes(app, deps) {
       if (day >= currentDay) return res.status(400).json({ error: 'That entry is still sealed' });
 
       const partnerId = getPartnerId(match, userId);
+      if (partnerHasWithdrawn(partnerId)) return res.status(409).json({ error: PARTNER_WITHDRAWN_MESSAGE });
       const partnerEntry = stmts.getEntry.get(partnerId, match.id, day);
       if (!partnerEntry) return res.status(400).json({ error: 'No partner entry to comment on' });
 
@@ -1111,6 +1129,7 @@ function registerAppRoutes(app, deps) {
       if (day >= currentDay) return res.status(400).json({ error: 'That entry is still sealed' });
 
       const partnerId = getPartnerId(match, userId);
+      if (partnerHasWithdrawn(partnerId)) return res.status(409).json({ error: PARTNER_WITHDRAWN_MESSAGE });
       const partnerEntry = stmts.getEntry.get(partnerId, match.id, day);
       if (!partnerEntry) return res.status(400).json({ error: 'No partner entry on that day' });
 

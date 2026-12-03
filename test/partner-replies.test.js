@@ -1,7 +1,8 @@
 'use strict';
 
 // Replies go straight to the matched partner, so they are the easiest place to
-// swap handles before the Day 21 reveal. Contact details are refused outright.
+// swap handles before the Day 21 reveal. Unmistakable contact details are
+// refused outright; looser matches can be confirmed, as with entries.
 // Crisis wording is saved and answered with helplines, never refused.
 
 const assert = require('assert');
@@ -37,6 +38,24 @@ const { ready, createUser, login, call, check, finish } = startServer({ port: 98
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     assert.strictEqual(res.body.safety.crisis, true);
     assert.ok(res.body.safety.helplines, 'helplines returned');
+  });
+
+  await check('a looser match asks for confirmation, then saves', async () => {
+    const first = await call(kavya, 'POST', '/api/comment', { day: 1, text: 'instagram: anushka' });
+    assert.strictEqual(first.status, 422, JSON.stringify(first.body));
+    assert.strictEqual(first.body.code, 'pii_detected');
+    const confirmed = await call(kavya, 'POST', '/api/comment', { day: 1, text: 'instagram: anushka', piiConfirmed: true });
+    assert.strictEqual(confirmed.status, 200, JSON.stringify(confirmed.body));
+    assert.strictEqual(replyText(), 'instagram: anushka');
+  });
+
+  await check('replies and reactions pause when the partner withdrew consent', async () => {
+    db.prepare("UPDATE users SET consent_withdrawn_at = datetime('now') WHERE id = ?").run(b);
+    const reply = await call(kavya, 'POST', '/api/comment', { day: 1, text: 'still thinking about this' });
+    assert.strictEqual(reply.status, 409, JSON.stringify(reply.body));
+    const reaction = await call(kavya, 'POST', '/api/react', { day: 1, emoji: '🤍' });
+    assert.strictEqual(reaction.status, 409, JSON.stringify(reaction.body));
+    db.prepare('UPDATE users SET consent_withdrawn_at = NULL WHERE id = ?').run(b);
   });
 
   finish();

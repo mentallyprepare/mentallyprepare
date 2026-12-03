@@ -56,7 +56,17 @@ const ordinaryWriting = [
   'My instagram is dead.',
   'My phone number changed last year.',
   'My username on instagram is so old.',
-  'My instagram handle is pretty dumb.'
+  'My instagram handle is pretty dumb.',
+  // Run-together sentences, "x" meaning "ex", short reactions, room numbers.
+  'I was so tired.So I slept',
+  'Bad day.today I cried',
+  'i miss him.one day maybe',
+  'My x is back.',
+  'I miss my x: rahul',
+  'Snap: bored.',
+  'Day 4 off insta: proud',
+  'my insta is back.',
+  'Room 4 was empty during the exam'
 ];
 
 for (const text of ordinaryWriting) {
@@ -110,6 +120,8 @@ const identifyingWriting = [
   ['personal_identifier_keyword', 'Would you DM me?'],
   ['external_link', 'my blog is www.anuwrites.com'],
   ['address_or_hostel', 'I live in hostel 4, room 212'],
+  ['address_or_hostel', 'meet me at my room 212'],
+  ['external_link', 'find me at ana.life/me'],
   ['address_or_hostel', 'come to flat no. 12'],
   ['college_department_batch_combo', 'I am in the 2025 batch'],
   ['college_department_batch_combo', 'CSE department is brutal']
