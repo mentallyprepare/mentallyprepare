@@ -93,7 +93,9 @@ function registerTonightsQuestionRoutes(app, deps) {
         return res.status(422).json({
           error: 'This may reveal who you are. Please remove personal details to keep this space anonymous.',
           code: 'pii_detected',
-          piiFlags: safety.piiFlags || []
+          piiFlags: safety.piiFlags || [],
+          // Crisis help must not wait for the writer to confirm: they may cancel.
+          safety: { crisis: safety.crisis, helplines: safety.crisis ? getCrisisPayload(req).helplines : null, pii: true, piiFlags: safety.piiFlags || [] }
         });
       }
       const promptIndex = getTonightsPromptIndex();
