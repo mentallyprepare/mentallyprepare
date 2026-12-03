@@ -759,7 +759,8 @@ function registerAppRoutes(app, deps) {
       const match = stmts.getMatch.get(userId, userId);
       if (!match) return res.status(400).json({ error: 'No match found' });
 
-      const day = getMatchDay(match.started_at);
+      // Uncapped: the display day stops at 21, so a capped value can never be past it.
+      const day = getCurrentJourneyDayIST(match.started_at, new Date(), { cap: false });
       if (day > 21) return res.status(400).json({ error: 'Journey complete' });
 
       const prompt = cleanSelectedPrompt(selectedPrompt) || prompts[(day - 1) % prompts.length];
@@ -791,7 +792,8 @@ function registerAppRoutes(app, deps) {
       const userId = req.session.userId;
       const match = stmts.getMatch.get(userId, userId);
       if (!match) return res.status(400).json({ error: 'No active match found' });
-      const day = getMatchDay(match.started_at);
+      // Uncapped: the display day stops at 21, so a capped value can never be past it.
+      const day = getCurrentJourneyDayIST(match.started_at, new Date(), { cap: false });
       if (day > 21) return res.status(400).json({ error: 'Journey complete' });
       const action = req.body && req.body.action;
       if (action !== 'take' && action !== 'undo') return res.status(400).json({ error: 'Invalid night choice' });

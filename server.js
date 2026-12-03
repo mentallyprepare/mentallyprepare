@@ -2404,6 +2404,12 @@ function getMatchDay(startedAt) {
   return getCurrentJourneyDayIST(startedAt);
 }
 
+// The real journey day, past 21 once the journey is over. Use this for any
+// "is the journey still running?" check; getMatchDay stops at 21.
+function getUncappedMatchDay(startedAt) {
+  return getCurrentJourneyDayIST(startedAt, new Date(), { cap: false });
+}
+
 function getNextUnsealAtIST(now = new Date()) {
   return new Date(regionNextMidnightMs('IN', now)).toISOString();
 }
@@ -2742,7 +2748,7 @@ function generateDailyNotesForAll() {
   for (const row of rows) {
     const user = parseUser(stmts.getUserById.get(row.id));
     if (!user || !user.archetype) continue;
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day < 1 || day > 21) continue;
     // Tomorrow's note
     const nextDay = Math.min(day + 1, 21);
@@ -3073,7 +3079,7 @@ async function broadcastPush(message) {
 function send9pmReminders() {
   const rows = stmts.getActiveMatchUsers.all();
   for (const row of rows) {
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day > 21) continue;
     // Only send if user hasn't written today
     const match = stmts.getMatch.get(row.id, row.id);
@@ -3099,7 +3105,7 @@ function send9pmReminders() {
 function send10pmReminders() {
   const rows = stmts.getActiveMatchUsers.all();
   for (const row of rows) {
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day > 21) continue;
     const match = stmts.getMatch.get(row.id, row.id);
     if (!match) continue;
@@ -3123,7 +3129,7 @@ function sendQuietPartnerNudges() {
   const rows = stmts.getActiveMatchUsers.all();
   let sent = 0;
   for (const row of rows) {
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day < 3 || day > 21) continue;
     const match = stmts.getMatch.get(row.id, row.id);
     if (!match) continue;
