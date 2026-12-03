@@ -43,7 +43,9 @@ const ordinaryWriting = [
   'instagram: gone.',
   'Day 3 without instagram: still hard',
   'twitter: exhausting, as always',
-  'instagram: worth it?'
+  'instagram: worth it?',
+  'My friends DM me every day and I never answer.',
+  'Nobody dms me anymore.'
 ];
 
 for (const text of ordinaryWriting) {
@@ -79,6 +81,9 @@ const identifyingWriting = [
   ['social_or_messaging_handle', 'instagram.com/anu_23'],
   ['social_or_messaging_handle', 'text me on wa.me/919876543210'],
   ['personal_identifier_keyword', 'dm me tonight'],
+  ['personal_identifier_keyword', 'If you want to talk, just DM me.'],
+  ['personal_identifier_keyword', 'Loved this. DM me?'],
+  ['personal_identifier_keyword', 'feel free to dm me'],
   ['external_link', 'my blog is www.anuwrites.com'],
   ['address_or_hostel', 'I live in hostel 4, room 212'],
   ['address_or_hostel', 'come to flat no. 12'],
