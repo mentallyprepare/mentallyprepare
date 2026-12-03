@@ -321,6 +321,10 @@ check('startup stops on altered ciphertext instead of re-encrypting it', () => w
   raw(db, 'UPDATE entries SET text = ?').run(altered);
   assert.throws(() => crypto.encryptExistingRows(db), /entries\.text \(id 1\).*cannot open/);
   assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, altered, 'row untouched');
+  const truncated = altered.slice(0, 25);
+  raw(db, 'UPDATE entries SET text = ?').run(truncated);
+  assert.throws(() => crypto.encryptExistingRows(db), /entries\.text \(id 1\).*cannot open/, 'truncated payload refused');
+  assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, truncated, 'truncated row untouched');
   db.close();
 }));
 
