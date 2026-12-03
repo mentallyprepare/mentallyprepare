@@ -90,6 +90,7 @@ function registerTonightsQuestionRoutes(app, deps) {
       if (safety.pii && !piiConfirmed) {
         return res.status(422).json({
           error: 'This may reveal who you are. Please remove personal details to keep this space anonymous.',
+          code: 'pii_detected',
           piiFlags: safety.piiFlags || []
         });
       }

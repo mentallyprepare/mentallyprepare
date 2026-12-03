@@ -2051,16 +2051,8 @@ const prompts = [
 ];
 
 // --- Safety Keywords --------------------
-const SAFETY_KEYWORDS = [
-  'suicide','kill myself','end my life','want to die','self harm','self-harm',
-  'cutting myself','overdose','no reason to live','can\'t go on',
-  'hurt myself','ending it all','take my life','not worth living'
-];
-
-const CONTENT_FLAGS = [
-  'instagram','snapchat','whatsapp','phone number','@gmail','@yahoo',
-  'my number is','call me at','dm me','follow me'
-];
+// Crisis and personal-detail scan lives in lib/safety-scan.js so it can be tested directly.
+const { scanForSafety } = require('./lib/safety-scan');
 
 const HELPLINES = {
   generic: 'your local emergency services or a crisis line in your country',
@@ -2091,44 +2083,6 @@ function getCrisisPayload(req) {
     helplines = { ...helplines, ...HELPLINES.IN };
   }
   return { message, helplines };
-}
-
-function scanForSafety(text) {
-  const lower = text.toLowerCase();
-  const crisis = SAFETY_KEYWORDS.some(kw => lower.includes(kw));
-  const piiFlags = [];
-  let pii = CONTENT_FLAGS.some(kw => lower.includes(kw));
-  if (pii) piiFlags.push('personal_identifier_keyword');
-  const phoneRegex = /(?:\+\d{1,3}[- ]?)?\(?\d{2,4}\)?[- ]?\d{3,4}[- ]?\d{3,4}\b/g;
-  if (phoneRegex.test(text)) { pii = true; piiFlags.push('phone_or_whatsapp'); }
-
-  const emailRegex = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-  if (emailRegex.test(text)) { pii = true; piiFlags.push('email'); }
-
-  const linkRegex = /\b(?:https?:\/\/|www\.|[a-z0-9-]+\.(?:com|in|org|net|edu|io|me)\b)/i;
-  if (linkRegex.test(text)) { pii = true; piiFlags.push('external_link'); }
-
-  const addressRegex = /\b(?:house|flat|room|block|sector|street|road|lane|hostel|pg|apartment|tower)\s+(?:no\.?\s*)?[a-z0-9-]{1,12}\b/i;
-  if (addressRegex.test(text)) { pii = true; piiFlags.push('address_or_hostel'); }
-
-  const collegeDeptBatchRegex = /\b(?:college|university|du|iit|iim|bits|vit|amity|department|dept|batch)\b.*\b(?:department|dept|batch|20\d{2}|1st|2nd|3rd|4th|5th)\b/i;
-  if (collegeDeptBatchRegex.test(text)) { pii = true; piiFlags.push('college_department_batch_combo'); }
-
-  // Regex for common social media handles/links
-  const socialRegexes = [
-    /(?:instagram|ig)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:snapchat|sc)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:whatsapp|wa)\s*[:@]?\s*([0-9]{10,})/i,
-    /(?:facebook|fb)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:twitter|x)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:@)[a-zA-Z0-9_.]{3,}/, // generic @handle
-    /(?:t\.me|telegram)\s*[:@]?\s*([a-zA-Z0-9_]{3,})/i,
-    /(?:linkedin)\s*[:@]?\s*([a-zA-Z0-9_.-]{3,})/i,
-    /(?:youtube|yt)\s*[:@]?\s*([a-zA-Z0-9_.-]{3,})/i,
-    /(?:facebook\.com|instagram\.com|twitter\.com|linkedin\.com|t\.me|wa\.me|youtube\.com|snapchat\.com|fb\.com|x\.com)\/[a-zA-Z0-9_.-]+/i
-  ];
-  if (socialRegexes.some(r => r.test(text))) { pii = true; piiFlags.push('social_or_messaging_handle'); }
-  return { crisis, pii, piiFlags: Array.from(new Set(piiFlags)) };
 }
 
 // --- Emotional Theme Detection ----------

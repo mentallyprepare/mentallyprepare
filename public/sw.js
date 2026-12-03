@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════
 // MENTALLY PREPARE — Service Worker
 // ═══════════════════════════════════════
-const CACHE_NAME = 'mp-20261126-scan-entry';
+const CACHE_NAME = 'mp-20261203-seal-fix';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/site.webmanifest',

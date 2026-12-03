@@ -91,11 +91,14 @@ async function run() {
       document: { getElementById: () => area },
       state: { waitingInfo: {} }, tqMood: 'moon', currentMood: 'moon', selectedPrompt: null, tqData: {},
       api: async (...args) => { calls.push(args); throw Error('Save failed'); },
-      detectClientPii: () => false, confirm: () => true,
+      confirm: () => true,
       sessionStorage: { removeItem() {} }, toast() {}, showSafety() {},
       loadState: async () => {}, loadTonightsQuestion: async () => {}, renderTQSealed() {},
       maybeShowNotificationNudge() {}, celebrateStreak() {}, renderSealed() {}, go() {}
     });
+    // Every save goes through the real personal-detail confirm helper, which
+    // calls the stubbed api() below.
+    vm.runInContext(block('async function postWithPiiConfirm(', 'function saveDraft() {'), scope);
     vm.runInContext(block('async function ' + name + '() {', end), scope);
     await scope[name]();
     assert.equal(calls[0][1], endpoint);
