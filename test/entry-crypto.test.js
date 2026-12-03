@@ -199,6 +199,31 @@ check('an interrupted cleanup is finished on the next start', () => withKey(KEY,
   db.close();
 }));
 
+check('the cleanup stays due while another connection blocks the log checkpoint', () => withKey(KEY, () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-crypto-'));
+  const file = path.join(dir, 'db.sqlite');
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  crypto.installEncryption(db);
+  db.exec('CREATE TABLE entries (id INTEGER PRIMARY KEY, text TEXT NOT NULL)');
+  crypto.encryptExistingRows(db);
+  raw(db, 'UPDATE entry_encryption_check SET scrub_pending = 1').run();
+  const reader = new Database(file);
+  reader.exec('BEGIN');
+  reader.prepare('SELECT COUNT(*) FROM entries').get(); // holds a read snapshot
+  crypto.encryptExistingRows(db);
+  assert.strictEqual(raw(db, 'SELECT scrub_pending FROM entry_encryption_check').get().scrub_pending, 1, 'still due');
+  reader.exec('COMMIT');
+  reader.close();
+  crypto.encryptExistingRows(db);
+  assert.strictEqual(raw(db, 'SELECT scrub_pending FROM entry_encryption_check').get().scrub_pending, 0, 'done once unblocked');
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+}));
+
 check('payload-shaped text in another column reads back as stored', () => withKey(KEY, () => {
   const db = makeDb();
   db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
