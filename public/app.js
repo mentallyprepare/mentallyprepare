@@ -23,6 +23,9 @@ async function api(method, path, body, options) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const error = new Error(data.error || 'Something did not save. Try once more.');
+    error.status = res.status;
+    error.code = data.code || null;
+    error.safety = data.safety || null;
     error.reauthRequired = data.reauthRequired === true;
     if (error.reauthRequired && state && state.user) {
       state = null;
@@ -1678,17 +1681,13 @@ async function saveReturnWrite() {
   const button = document.getElementById('return-write-save');
   const note = area && area.value.trim();
   if (!note) { if (status) status.textContent = 'Write a few words first.'; return; }
-  let piiConfirmed = false;
-  if (detectClientPii(note)) {
-    piiConfirmed = confirm('This may reveal who you are to a future anonymous partner. Please remove names or contact details. Continue only if you understand the risk.');
-    if (!piiConfirmed) return;
-  }
   if (button) button.disabled = true;
   if (status) status.textContent = 'Saving your note…';
   try {
-    const result = await api('POST', '/waiting-entry', {
-      text: note, mood: '🌓', selectedPrompt: 'What is one thing on your mind today?', piiConfirmed
-    });
+    const result = await postWithPiiConfirm('/waiting-entry', {
+      text: note, mood: '🌓', selectedPrompt: 'What is one thing on your mind today?'
+    }, 'This may reveal who you are to a future anonymous partner. Please remove names or contact details. Continue only if you understand the risk.');
+    if (!result) { if (status) status.textContent = ''; return; }
     if (window.mpGaTrack) window.mpGaTrack('note_written');
     if (state && state.waitingInfo) state.waitingInfo.savedEntry = note;
     if (status) status.textContent = 'Saved. Take the scan whenever you are ready to find a new partner.';
@@ -2337,12 +2336,9 @@ async function sealTonightsEntry() {
   if (!tqMood) { toast('Pick a mood before sealing — even a rough one.'); return; }
 
   try {
-    var piiConfirmed = false;
-    if (detectClientPii(text)) {
-      piiConfirmed = confirm('This may reveal who you are. Please remove personal details to keep this space anonymous. Continue only if you understand the risk.');
-      if (!piiConfirmed) return;
-    }
-    var result = await api('POST', '/tonights-question', { text: text, mood: tqMood, piiConfirmed: piiConfirmed });
+    var result = await postWithPiiConfirm('/tonights-question', { text: text, mood: tqMood },
+      'This may reveal who you are. Please remove personal details to keep this space anonymous. Continue only if you understand the risk.');
+    if (!result) return;
     if (window.mpGaTrack) window.mpGaTrack('note_written');
     tqMood = null;
     sessionStorage.removeItem('mp-tq-draft');
@@ -2686,23 +2682,18 @@ function updateWordCount(el) {
 
 function wordCount(str) { return str && str.trim() ? str.trim().split(/\s+/).length : 0; }
 
-function clientPiiFlags(text) {
-  const value = String(text || '');
-  const flags = [];
-  if (/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value)) flags.push('email');
-  if (/(?:\+91[- ]?)?(?:[6-9][0-9]{9})/.test(value)) flags.push('phone_or_whatsapp');
-  if (/\b(?:instagram|telegram|whatsapp|snapchat|linkedin|t\.me|wa\.me|https?:\/\/|www\.|@[a-z0-9_.]{3,})/i.test(value)) flags.push('social_or_link');
-  if (/\b(?:hostel|room|flat|block|sector|department|batch)\b/i.test(value)) flags.push('location_or_batch');
-  return flags;
-}
-
-function detectClientPii(text) {
-  if (typeof clientPiiFlags === 'function') return clientPiiFlags(text).length > 0;
-  const value = String(text || '');
-  return /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value)
-    || /(?:\+91[- ]?)?(?:[6-9][0-9]{9})/.test(value)
-    || /\b(?:instagram|telegram|whatsapp|snapchat|linkedin|t\.me|wa\.me|https?:\/\/|www\.|@[a-z0-9_.]{3,})/i.test(value)
-    || /\b(?:hostel|room|flat|block|sector|department|batch)\b/i.test(value);
+// The server decides what counts as a personal detail. When it flags something,
+// ask the writer to confirm and save anyway, so a false match never leaves
+// them unable to seal. Returns null if they choose to go back and edit.
+async function postWithPiiConfirm(path, body, question) {
+  try {
+    return await api('POST', path, body);
+  } catch (e) {
+    if (e.code !== 'pii_detected') throw e;
+    if (e.safety && e.safety.crisis) showSafety();
+    if (!confirm(question)) return null;
+    return api('POST', path, Object.assign({}, body, { piiConfirmed: true }));
+  }
 }
 
 function saveDraft() {
@@ -2716,14 +2707,11 @@ async function sealEntry() {
   const text = area ? area.value.trim() : '';
   if (!text) { toast('A few words are enough before sealing.'); return; }
   if (!currentMood) { toast('Pick a mood before sealing — even a rough one.'); return; }
-  let piiConfirmed = false;
-  if (detectClientPii(text)) {
-    piiConfirmed = confirm('This may reveal who you are. Please remove personal details to keep this space anonymous. Continue only if you understand the risk.');
-    if (!piiConfirmed) return;
-  }
 
   try {
-    const result = await api('POST', '/entry', { text, mood: currentMood, selectedPrompt: selectedPrompt || null, piiConfirmed });
+    const result = await postWithPiiConfirm('/entry', { text, mood: currentMood, selectedPrompt: selectedPrompt || null },
+      'This may reveal who you are. Please remove personal details to keep this space anonymous. Continue only if you understand the risk.');
+    if (!result) return;
     if (window.mpGaTrack) window.mpGaTrack('note_written');
     sessionStorage.removeItem('mp-draft');
     currentMood = null;
@@ -3935,13 +3923,19 @@ async function submitComment(day) {
   const text = textarea ? textarea.value.trim() : '';
   if (!text) { toast('Write something first'); return; }
   try {
-    await api('POST', '/comment', { day, text });
+    const result = await postWithPiiConfirm('/comment', { day, text },
+      'This may reveal who you are to your partner. Please remove names or contact details. Send only if you understand the risk.');
+    if (!result) return;
     await loadState();
+    if (result && result.safety && result.safety.crisis) showSafety();
     // Re-open the same entry detail to show the saved comment
     const idx = state.entries.findIndex(e => e.day === day);
     if (idx >= 0) showEntryDetail(idx);
     toast('Thought shared \u2727');
-  } catch (e) { toast(e.message); }
+  } catch (e) {
+    if (e.safety && e.safety.crisis) showSafety();
+    toast(e.message);
+  }
 }
 
 // ═══════════════════════════════════════

@@ -86,10 +86,13 @@ function registerTonightsQuestionRoutes(app, deps) {
       if (match) return res.status(400).json({ error: 'You are already matched — use the journal instead' });
 
       const safety = scanForSafety(text);
-      if (safety.crisis && trackEvent) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'tonights_question' });
+      // Counted once: not on the first try that stops to ask about personal
+      // details, only on the save (or the confirmed retry).
+      if (safety.crisis && trackEvent && !(safety.pii && !piiConfirmed)) trackEvent(userId, 'crisis_keyword_triggered', { surface: 'tonights_question' });
       if (safety.pii && !piiConfirmed) {
         return res.status(422).json({
           error: 'This may reveal who you are. Please remove personal details to keep this space anonymous.',
+          code: 'pii_detected',
           piiFlags: safety.piiFlags || []
         });
       }

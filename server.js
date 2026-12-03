@@ -1277,6 +1277,7 @@ const stmts = {
       AND COALESCE(college_normalized, LOWER(college)) != ?
       AND id != ?
       AND COALESCE(account_status, 'active') != 'deleted'
+      AND consent_withdrawn_at IS NULL
       AND id NOT IN (SELECT user1_id FROM matches WHERE archived_at IS NULL UNION SELECT user2_id FROM matches WHERE archived_at IS NULL)
   `),
 
@@ -1372,22 +1373,24 @@ const stmts = {
     SELECT id, push_subscription, push_preferences, last_active_date, created_at,
            push_last_sent_at, push_last_sent_type, timezone
     FROM users
-    WHERE push_subscription IS NOT NULL
+    WHERE consent_withdrawn_at IS NULL AND (
+       push_subscription IS NOT NULL
        OR EXISTS (
          SELECT 1 FROM native_push_devices d
          WHERE d.user_id = users.id AND d.active = 1
-       )
+       ))
   `),
   getActiveMatchUsers: db.prepare(`
     SELECT u.id, u.push_subscription, u.push_preferences, u.last_active_date, u.created_at, u.push_last_sent_at, u.push_last_sent_type, u.timezone, m.started_at, m.id as match_id
     FROM users u
     JOIN matches m ON m.archived_at IS NULL AND (m.user1_id = u.id OR m.user2_id = u.id)
-    WHERE u.push_subscription IS NOT NULL
+    WHERE u.consent_withdrawn_at IS NULL AND (
+       u.push_subscription IS NOT NULL
        OR (CASE WHEN json_valid(u.push_preferences) THEN json_extract(u.push_preferences, '$.emailReminders') ELSE 0 END) = 1
        OR EXISTS (
          SELECT 1 FROM native_push_devices d
          WHERE d.user_id = u.id AND d.active = 1
-       )
+       ))
   `),
 
   // Reactions
@@ -2051,16 +2054,8 @@ const prompts = [
 ];
 
 // --- Safety Keywords --------------------
-const SAFETY_KEYWORDS = [
-  'suicide','kill myself','end my life','want to die','self harm','self-harm',
-  'cutting myself','overdose','no reason to live','can\'t go on',
-  'hurt myself','ending it all','take my life','not worth living'
-];
-
-const CONTENT_FLAGS = [
-  'instagram','snapchat','whatsapp','phone number','@gmail','@yahoo',
-  'my number is','call me at','dm me','follow me'
-];
+// Crisis and personal-detail scan lives in lib/safety-scan.js so it can be tested directly.
+const { scanForSafety } = require('./lib/safety-scan');
 
 const HELPLINES = {
   generic: 'your local emergency services or a crisis line in your country',
@@ -2091,44 +2086,6 @@ function getCrisisPayload(req) {
     helplines = { ...helplines, ...HELPLINES.IN };
   }
   return { message, helplines };
-}
-
-function scanForSafety(text) {
-  const lower = text.toLowerCase();
-  const crisis = SAFETY_KEYWORDS.some(kw => lower.includes(kw));
-  const piiFlags = [];
-  let pii = CONTENT_FLAGS.some(kw => lower.includes(kw));
-  if (pii) piiFlags.push('personal_identifier_keyword');
-  const phoneRegex = /(?:\+\d{1,3}[- ]?)?\(?\d{2,4}\)?[- ]?\d{3,4}[- ]?\d{3,4}\b/g;
-  if (phoneRegex.test(text)) { pii = true; piiFlags.push('phone_or_whatsapp'); }
-
-  const emailRegex = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i;
-  if (emailRegex.test(text)) { pii = true; piiFlags.push('email'); }
-
-  const linkRegex = /\b(?:https?:\/\/|www\.|[a-z0-9-]+\.(?:com|in|org|net|edu|io|me)\b)/i;
-  if (linkRegex.test(text)) { pii = true; piiFlags.push('external_link'); }
-
-  const addressRegex = /\b(?:house|flat|room|block|sector|street|road|lane|hostel|pg|apartment|tower)\s+(?:no\.?\s*)?[a-z0-9-]{1,12}\b/i;
-  if (addressRegex.test(text)) { pii = true; piiFlags.push('address_or_hostel'); }
-
-  const collegeDeptBatchRegex = /\b(?:college|university|du|iit|iim|bits|vit|amity|department|dept|batch)\b.*\b(?:department|dept|batch|20\d{2}|1st|2nd|3rd|4th|5th)\b/i;
-  if (collegeDeptBatchRegex.test(text)) { pii = true; piiFlags.push('college_department_batch_combo'); }
-
-  // Regex for common social media handles/links
-  const socialRegexes = [
-    /(?:instagram|ig)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:snapchat|sc)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:whatsapp|wa)\s*[:@]?\s*([0-9]{10,})/i,
-    /(?:facebook|fb)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:twitter|x)\s*[:@]?\s*([a-zA-Z0-9_.]{3,})/i,
-    /(?:@)[a-zA-Z0-9_.]{3,}/, // generic @handle
-    /(?:t\.me|telegram)\s*[:@]?\s*([a-zA-Z0-9_]{3,})/i,
-    /(?:linkedin)\s*[:@]?\s*([a-zA-Z0-9_.-]{3,})/i,
-    /(?:youtube|yt)\s*[:@]?\s*([a-zA-Z0-9_.-]{3,})/i,
-    /(?:facebook\.com|instagram\.com|twitter\.com|linkedin\.com|t\.me|wa\.me|youtube\.com|snapchat\.com|fb\.com|x\.com)\/[a-zA-Z0-9_.-]+/i
-  ];
-  if (socialRegexes.some(r => r.test(text))) { pii = true; piiFlags.push('social_or_messaging_handle'); }
-  return { crisis, pii, piiFlags: Array.from(new Set(piiFlags)) };
 }
 
 // --- Emotional Theme Detection ----------
@@ -2273,14 +2230,23 @@ const complementary = {
 
 function attemptMatch(userId) {
   const user = parseUser(stmts.getUserById.get(userId));
-  if (!user || !user.archetype) return null;
+  if (!user || !user.archetype || user.consent_withdrawn_at) return null;
   const targetType = complementary[user.archetype];
   if (!targetType) return null;
   const userCollegeKey = user.college_normalized || normalizeCollegeName(user.college);
+  // Anyone this user was matched with before, or blocked by or blocking, is
+  // never a candidate again. Ended matches are deleted, so ended_pairs is the
+  // only record of them.
   const previousPartners = new Set(db.prepare(`
     SELECT CASE WHEN user1_id = ? THEN user2_id ELSE user1_id END AS partner_id
     FROM matches WHERE archived_at IS NOT NULL AND (user1_id = ? OR user2_id = ?)
-  `).all(userId, userId, userId).map(row => row.partner_id));
+    UNION
+    SELECT CASE WHEN user_low = ? THEN user_high ELSE user_low END
+    FROM ended_pairs WHERE user_low = ? OR user_high = ?
+    UNION
+    SELECT CASE WHEN blocker_id = ? THEN blocked_user_id ELSE blocker_id END
+    FROM blocked_users WHERE blocker_id = ? OR blocked_user_id = ?
+  `).all(userId, userId, userId, userId, userId, userId, userId, userId, userId).map(row => row.partner_id));
 
   let candidates = stmts.findCandidates.all(targetType, userCollegeKey, userId).map(parseUser).filter(candidate => !previousPartners.has(candidate.id));
 
@@ -2291,6 +2257,7 @@ function attemptMatch(userId) {
       WHERE archetype IS NOT NULL
         AND COALESCE(college_normalized, LOWER(college)) != ?
         AND id != ?
+        AND consent_withdrawn_at IS NULL
         AND id NOT IN (SELECT user1_id FROM matches WHERE archived_at IS NULL UNION SELECT user2_id FROM matches WHERE archived_at IS NULL)
     `);
     candidates = fallbackStmt.all(userCollegeKey, userId).map(parseUser).filter(candidate => !previousPartners.has(candidate.id));
@@ -2330,6 +2297,7 @@ function attemptMatch(userId) {
       WHERE COALESCE(college_normalized, LOWER(college)) != ?
         AND id != ?
         AND archetype IS NOT NULL
+        AND consent_withdrawn_at IS NULL
         AND id NOT IN (SELECT user1_id FROM matches WHERE archived_at IS NULL UNION SELECT user2_id FROM matches WHERE archived_at IS NULL)
     `).all(userCollegeKey, userId).map(parseUser).filter(candidate => !previousPartners.has(candidate.id));
 
@@ -2441,6 +2409,12 @@ function getMatchDay(startedAt) {
   return getCurrentJourneyDayIST(startedAt);
 }
 
+// The real journey day, past 21 once the journey is over. Use this for any
+// "is the journey still running?" check; getMatchDay stops at 21.
+function getUncappedMatchDay(startedAt) {
+  return getCurrentJourneyDayIST(startedAt, new Date(), { cap: false });
+}
+
 function getNextUnsealAtIST(now = new Date()) {
   return new Date(regionNextMidnightMs('IN', now)).toISOString();
 }
@@ -2501,6 +2475,16 @@ function attachWaitingEntriesToMatch(matchId, userIds) {
 }
 
 function deleteMatchData(matchId) {
+  // The match row is deleted below, so remember the pair first: the matcher
+  // must never put these two people together again. Blocks keep their record
+  // instead of being cascaded away with the match they were made in.
+  const endedMatch = db.prepare('SELECT user1_id, user2_id FROM matches WHERE id = ?').get(matchId);
+  if (endedMatch) {
+    const low = Math.min(endedMatch.user1_id, endedMatch.user2_id);
+    const high = Math.max(endedMatch.user1_id, endedMatch.user2_id);
+    db.prepare('INSERT OR IGNORE INTO ended_pairs (user_low, user_high) VALUES (?, ?)').run(low, high);
+  }
+  db.prepare('UPDATE blocked_users SET match_id = NULL WHERE match_id = ?').run(matchId);
   const tables = db.prepare(`
     SELECT name FROM sqlite_master
     WHERE type = 'table'
@@ -2536,6 +2520,7 @@ function deleteUserOwnedData(userId) {
   runDeleteIfPossible('DELETE FROM crisis_review WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM silent_lines WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM blocked_users WHERE blocker_id = ? OR blocked_user_id = ?', [userId, userId]);
+  runDeleteIfPossible('DELETE FROM ended_pairs WHERE user_low = ? OR user_high = ?', [userId, userId]);
   runDeleteIfPossible('DELETE FROM rematch_requests WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM payments WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM waiting_entries WHERE user_id = ?', [userId]);
@@ -2768,7 +2753,7 @@ function generateDailyNotesForAll() {
   for (const row of rows) {
     const user = parseUser(stmts.getUserById.get(row.id));
     if (!user || !user.archetype) continue;
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day < 1 || day > 21) continue;
     // Tomorrow's note
     const nextDay = Math.min(day + 1, 21);
@@ -3099,7 +3084,7 @@ async function broadcastPush(message) {
 function send9pmReminders() {
   const rows = stmts.getActiveMatchUsers.all();
   for (const row of rows) {
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day > 21) continue;
     // Only send if user hasn't written today
     const match = stmts.getMatch.get(row.id, row.id);
@@ -3122,10 +3107,15 @@ function send9pmReminders() {
 }
 
 // 10pm IST = 16:30 UTC — conditional "partner wrote" notification
+function partnerWithdrewConsent(partnerId) {
+  const partner = stmts.getUserById.get(partnerId);
+  return !!(partner && partner.consent_withdrawn_at);
+}
+
 function send10pmReminders() {
   const rows = stmts.getActiveMatchUsers.all();
   for (const row of rows) {
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day > 21) continue;
     const match = stmts.getMatch.get(row.id, row.id);
     if (!match) continue;
@@ -3133,6 +3123,8 @@ function send10pmReminders() {
     if (todayEntry || stmts.getQuietNight.get(row.id, match.id, day)) continue;
 
     const partnerId = getPartnerId(match, row.id);
+    // A partner who withdrew consent shares nothing, not even that they wrote.
+    if (partnerWithdrewConsent(partnerId)) continue;
     const partnerEntry = stmts.getEntry.get(partnerId, match.id, day);
     if (partnerEntry) {
       const user = parseUser(stmts.getUserById.get(row.id));
@@ -3149,11 +3141,12 @@ function sendQuietPartnerNudges() {
   const rows = stmts.getActiveMatchUsers.all();
   let sent = 0;
   for (const row of rows) {
-    const day = getMatchDay(row.started_at);
+    const day = getUncappedMatchDay(row.started_at);
     if (day < 3 || day > 21) continue;
     const match = stmts.getMatch.get(row.id, row.id);
     if (!match) continue;
     const partnerId = getPartnerId(match, row.id);
+    if (partnerWithdrewConsent(partnerId)) continue;
 
     // Safety: skip if block, report, or rematch exists on this match
     if (stmts.hasBlockReportRematch.get(row.id, row.id, match.id, match.id, match.id)) continue;
@@ -3189,6 +3182,10 @@ function sendMidnightUnseals() {
   generateDailyNotesForAll();
   for (const row of stmts.getAllPushUsers.all()) {
     const prefs = parsePushPreferences(row.push_preferences);
+    // Unmatched users get a new Tonight's Question and matched users a new
+    // night, but once the 21 nights are over there is no new prompt to open.
+    const match = stmts.getMatch.get(row.id, row.id);
+    if (match && getUncappedMatchDay(match.started_at) > 21) continue;
     if (prefs.enabled && prefs.dailyReflection) {
       sendGentlePush(row, 'daily_prompt_unlocked', PUSH_COPY.daily_prompt_unlocked).catch(() => {});
     }
