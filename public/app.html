@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="format-detection" content="telephone=no">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"/>
-<meta name="robots" content="noindex, nofollow"/>
+<meta name="robots" content="noindex, follow"/>
 <title>21 Nights of Anonymous Journaling | Mentally Prepare</title>
 
 <!-- SEO -->
@@ -17,9 +17,9 @@
 <meta property="og:title" content="Mentally Prepare — Anonymous 21-Day Journal"/>
 <meta property="og:description" content="A private 21-day reflection journey where two people connect through honest conversations, not followers, likes, or profiles."/>
 <meta property="og:url" content="https://mymentallyprepare.com/app"/>
-<meta property="og:image" content="https://mymentallyprepare.com/icon-512x512.png"/>
-<meta property="og:image:width" content="1200"/>
-<meta property="og:image:height" content="630"/>
+<meta property="og:image" content="https://mymentallyprepare.com/og-image.jpg"/>
+<meta property="og:image:width" content="512"/>
+<meta property="og:image:height" content="512"/>
 <meta property="og:locale" content="en_US"/>
 <meta property="og:locale:alternate" content="en_GB"/>
 <meta property="og:locale:alternate" content="en_IN"/>
@@ -28,7 +28,7 @@
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="Mentally Prepare — Anonymous 21-Day Journal"/>
 <meta name="twitter:description" content="A private 21-day reflection journey where two people connect through honest conversations, not followers, likes, or profiles."/>
-<meta name="twitter:image" content="https://mymentallyprepare.com/icon-512x512.png"/>
+<meta name="twitter:image" content="https://mymentallyprepare.com/og-image.jpg"/>
 
 <!-- PWA & Mobile -->
 <link rel="icon" href="/favicon.ico" sizes="any"/>
@@ -458,7 +458,7 @@ html.mp-app-route #app-area{display:block}
       </div>
     </div>
     <button class="btn" id="loginSubmitBtn" onclick="login()" type="button">Log in</button>
-    <div class="auth-links"><a href="#" onclick="go('s-forgot');return false;">Forgot password?</a></div>
+    <div class="auth-links"><a href="/app?screen=s-forgot" onclick="go('s-forgot');return false;">Forgot password?</a></div>
     <div class="auth-status" id="login-status" role="status" aria-live="polite"></div>
   </div>
 </div>

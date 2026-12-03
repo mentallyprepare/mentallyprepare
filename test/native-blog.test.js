@@ -38,7 +38,7 @@ async function run(){
       assert.equal((html.match(/<h1[ >]/g)||[]).length,1,'one article heading: '+post.slug);
       assert.ok(html.includes('href="https://mymentallyprepare.com/blog/'+post.slug+'"'));
       assert.ok(index.includes('href="/blog/'+post.slug+'"'));
-      assert.ok(sitemap.includes('/blog/'+post.slug+'</loc>'));
+      assert.ok(!sitemap.includes('/blog/'+post.slug+'</loc>'),'blog posts are listed only in the blog sitemap');
       assert.ok(blogSitemap.includes('/blog/'+post.slug+'</loc>'));
       assert.ok(!html.includes('assets.rankbench.io'),'no expiring image dependency');
       const schema=JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
@@ -52,13 +52,13 @@ async function run(){
       for(const match of html.matchAll(/href="#([^"]+)"/g))assert.ok(html.includes('id="'+match[1]+'"'),'TOC target exists: '+match[1]);
     }
     const query=await fetch(base+'/blog?q='+encodeURIComponent('<script>alert(1)</script>'));
-    assert.match(query.headers.get('x-robots-tag'),/noindex/);
-    const searched=await query.text();assert.ok(!searched.includes('<script>alert(1)</script>'));assert.ok(searched.includes('&lt;script&gt;'));
+    assert.equal(query.headers.get('x-robots-tag'),null,'noindex is sent once, in the page');
+    const searched=await query.text();assert.match(searched,/name="robots" content="noindex, follow"/);assert.ok(!searched.includes('<script>alert(1)</script>'));assert.ok(searched.includes('&lt;script&gt;'));
     assert.equal((await fetch(base+'/blog?topic=Journaling')).status,200);
     assert.equal((await fetch(base+'/blog/author/anushka')).status,200);
     for(const url of ['/blog/search','/blog/search?q=writing']){
       const response=await fetch(base+url); assert.equal(response.status,200,url);
-      assert.match(response.headers.get('x-robots-tag'),/noindex/);
+      assert.equal(response.headers.get('x-robots-tag'),null,url);
       assert.match(await response.text(),/name="robots" content="noindex, follow"/);
     }
     for(const url of ['/blog/page/2','/blog/author/anushka/page/2'])assert.equal((await fetch(base+url,{redirect:'manual'})).status,301,url);
