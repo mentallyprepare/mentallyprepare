@@ -344,9 +344,11 @@ check('without a key, encrypted entries fail to read instead of showing cipherte
     const d = makeDb();
     d.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
     d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('real words');
+    crypto.encryptExistingRows(d);
     return d;
   });
   withKey(null, () => {
+    assert.throws(() => crypto.encryptExistingRows(db), /encrypted but ENTRIES_ENCRYPTION_KEY is not set/, 'startup refuses');
     assert.throws(() => db.prepare('SELECT * FROM entries').get(), /not set/);
     assert.throws(() => db.prepare('SELECT text FROM entries').pluck().get(), /not set/);
     assert.throws(() => db.prepare('SELECT id, text FROM entries').raw().all(), /not set/);
