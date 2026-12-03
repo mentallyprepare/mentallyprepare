@@ -82,7 +82,11 @@ check('without a key, text is stored and read as written', () => withKey(null, (
 }));
 
 check('a malformed key is refused', () => {
-  withKey('not base64!!', () => assert.throws(() => crypto.hasKey(), /base64/));
+  withKey('not base64!!', () => {
+    assert.throws(() => crypto.hasKey(), /base64/);
+    assert.throws(() => crypto.hasKey(), /base64/, 'still refused on the second call');
+    assert.throws(() => crypto.encrypt('words'), /base64/, 'never written as plain text');
+  });
   withKey(Buffer.alloc(16).toString('base64'), () => assert.throws(() => crypto.hasKey(), /32 bytes/));
 });
 
