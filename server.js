@@ -2231,10 +2231,19 @@ function attemptMatch(userId) {
   const targetType = complementary[user.archetype];
   if (!targetType) return null;
   const userCollegeKey = user.college_normalized || normalizeCollegeName(user.college);
+  // Anyone this user was matched with before, or blocked by or blocking, is
+  // never a candidate again. Ended matches are deleted, so ended_pairs is the
+  // only record of them.
   const previousPartners = new Set(db.prepare(`
     SELECT CASE WHEN user1_id = ? THEN user2_id ELSE user1_id END AS partner_id
     FROM matches WHERE archived_at IS NOT NULL AND (user1_id = ? OR user2_id = ?)
-  `).all(userId, userId, userId).map(row => row.partner_id));
+    UNION
+    SELECT CASE WHEN user_low = ? THEN user_high ELSE user_low END
+    FROM ended_pairs WHERE user_low = ? OR user_high = ?
+    UNION
+    SELECT CASE WHEN blocker_id = ? THEN blocked_user_id ELSE blocker_id END
+    FROM blocked_users WHERE blocker_id = ? OR blocked_user_id = ?
+  `).all(userId, userId, userId, userId, userId, userId, userId, userId, userId).map(row => row.partner_id));
 
   let candidates = stmts.findCandidates.all(targetType, userCollegeKey, userId).map(parseUser).filter(candidate => !previousPartners.has(candidate.id));
 
@@ -2455,6 +2464,16 @@ function attachWaitingEntriesToMatch(matchId, userIds) {
 }
 
 function deleteMatchData(matchId) {
+  // The match row is deleted below, so remember the pair first: the matcher
+  // must never put these two people together again. Blocks keep their record
+  // instead of being cascaded away with the match they were made in.
+  const endedMatch = db.prepare('SELECT user1_id, user2_id FROM matches WHERE id = ?').get(matchId);
+  if (endedMatch) {
+    const low = Math.min(endedMatch.user1_id, endedMatch.user2_id);
+    const high = Math.max(endedMatch.user1_id, endedMatch.user2_id);
+    db.prepare('INSERT OR IGNORE INTO ended_pairs (user_low, user_high) VALUES (?, ?)').run(low, high);
+  }
+  db.prepare('UPDATE blocked_users SET match_id = NULL WHERE match_id = ?').run(matchId);
   const tables = db.prepare(`
     SELECT name FROM sqlite_master
     WHERE type = 'table'
@@ -2490,6 +2509,7 @@ function deleteUserOwnedData(userId) {
   runDeleteIfPossible('DELETE FROM crisis_review WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM silent_lines WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM blocked_users WHERE blocker_id = ? OR blocked_user_id = ?', [userId, userId]);
+  runDeleteIfPossible('DELETE FROM ended_pairs WHERE user_low = ? OR user_high = ?', [userId, userId]);
   runDeleteIfPossible('DELETE FROM rematch_requests WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM payments WHERE user_id = ?', [userId]);
   runDeleteIfPossible('DELETE FROM waiting_entries WHERE user_id = ?', [userId]);
