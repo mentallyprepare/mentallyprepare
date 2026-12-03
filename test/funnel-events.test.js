@@ -89,10 +89,11 @@ async function run() {
     const scope = vm.createContext({
       window: { mpGaTrack: (...args) => emitted.push(args) },
       document: { getElementById: () => area },
-      state: { waitingInfo: {} }, tqMood: 'moon', currentMood: 'moon', selectedPrompt: null, tqData: {},
+      state: { waitingInfo: {}, match: { day: 5 } }, journalDay: 4, stopDraftAutosave() {},
+      tqMood: 'moon', currentMood: 'moon', selectedPrompt: null, tqData: {},
       api: async (...args) => { calls.push(args); throw Error('Save failed'); },
       confirm: () => true,
-      sessionStorage: { removeItem() {} }, toast() {}, showSafety() {},
+      sessionStorage: { removeItem() {}, setItem() {} }, toast() {}, showSafety() {},
       loadState: async () => {}, loadTonightsQuestion: async () => {}, renderTQSealed() {},
       maybeShowNotificationNudge() {}, celebrateStreak() {}, renderSealed() {}, go() {}
     });
@@ -102,6 +103,8 @@ async function run() {
     vm.runInContext(block('async function ' + name + '() {', end), scope);
     await scope[name]();
     assert.equal(calls[0][1], endpoint);
+    // The journal sends the night it was drawn for, not whatever state says now.
+    if (name === 'sealEntry') assert.equal(calls[0][2].day, 4, 'sends the night on screen');
     assert.equal(emitted.length, 0, name + ': failed saves do not count');
     scope.api = async () => ({ ok: true });
     await scope[name]();

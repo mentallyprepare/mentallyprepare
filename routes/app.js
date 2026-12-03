@@ -48,6 +48,36 @@ function registerAppRoutes(app, deps) {
     return String(value || '').trim().replace(/\s+/g, ' ');
   }
 
+  // A note sealed a little after midnight still belongs to the night it was
+  // written for, as long as that night has no note yet.
+  const LATE_NOTE_GRACE_MS = 3 * 60 * 60 * 1000;
+
+  // Decides which night a note is saved to. Without `requested` (older
+  // clients) it is always tonight. With it, the client says which night its
+  // screen showed: tonight is fine; last night is fine until 3am if it has no
+  // note yet; anything else means the page is out of date, and nothing is
+  // saved, so a note can never quietly land on a different night.
+  function resolveEntryDay(requested, today, match, userId, now) {
+    if (requested === undefined || requested === null || requested === '') return { day: today };
+    const day = Number(requested);
+    if (!Number.isInteger(day) || day < 1) {
+      return { status: 400, error: { error: 'Invalid day' } };
+    }
+    if (day === today) return { day };
+    const graceDay = getCurrentJourneyDayIST(match.started_at, new Date(now.getTime() - LATE_NOTE_GRACE_MS), { cap: false });
+    if (day === today - 1 && day === graceDay && day <= 21 && !stmts.getEntry.get(userId, match.id, day)) {
+      return { day, late: true };
+    }
+    return {
+      status: 409,
+      error: {
+        error: 'That night has closed. Your words are still here, so you can use them for tonight\'s note.',
+        code: 'day_changed',
+        day: Math.min(today, 21)
+      }
+    };
+  }
+
   function isValidCollegeName(value) {
     const raw = clean(value);
     if (raw.length >= 3) return true;
@@ -782,10 +812,15 @@ function registerAppRoutes(app, deps) {
       if (!match) return res.status(400).json({ error: 'No match found' });
 
       // Uncapped: the display day stops at 21, so a capped value can never be past it.
-      const day = getCurrentJourneyDayIST(match.started_at, new Date(), { cap: false });
+      const now = new Date();
+      const today = getCurrentJourneyDayIST(match.started_at, now, { cap: false });
+      const target = resolveEntryDay(req.body && req.body.day, today, match, userId, now);
+      if (target.error) return res.status(target.status).json(target.error);
+      const day = target.day;
       if (day > 21) return res.status(400).json({ error: 'Journey complete' });
 
-      const prompt = cleanSelectedPrompt(selectedPrompt) || prompts[(day - 1) % prompts.length];
+      const special = specialDayPrompts && specialDayPrompts[day];
+      const prompt = cleanSelectedPrompt(selectedPrompt) || (special && special.prompt) || prompts[(day - 1) % prompts.length];
       const existingEntry = stmts.getEntry.get(userId, match.id, day);
       if (trackEvent && !existingEntry && day === 1) {
         trackEvent(userId, 'day_1_written', { day });
