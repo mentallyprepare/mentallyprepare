@@ -176,6 +176,29 @@ check('a wrong key is refused at startup and changes nothing', () => {
   db.close();
 });
 
+check('a key check that is not real ciphertext is refused', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('keep me');
+  crypto.encryptExistingRows(db);
+  const before = raw(db, 'SELECT text FROM entries').get().text;
+  raw(db, "UPDATE entry_encryption_check SET canary = 'plain text'").run();
+  assert.throws(() => crypto.encryptExistingRows(db), /does not match/);
+  raw(db, 'UPDATE entry_encryption_check SET canary = ?').run(crypto.encrypt('some other text'));
+  assert.throws(() => crypto.encryptExistingRows(db), /does not match/);
+  assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, before);
+  db.close();
+}));
+
+check('an interrupted cleanup is finished on the next start', () => withKey(KEY, () => {
+  const db = makeDb();
+  crypto.encryptExistingRows(db);
+  // As if the server stopped after the rewrite committed but before VACUUM.
+  raw(db, 'UPDATE entry_encryption_check SET scrub_pending = 1').run();
+  crypto.encryptExistingRows(db);
+  assert.strictEqual(raw(db, 'SELECT scrub_pending FROM entry_encryption_check').get().scrub_pending, 0);
+  db.close();
+}));
+
 check('payload-shaped text in another column reads back as stored', () => withKey(KEY, () => {
   const db = makeDb();
   db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
