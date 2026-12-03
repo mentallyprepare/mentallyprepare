@@ -42,7 +42,8 @@ const ordinaryWriting = [
   'I spent 2.5 hours online today.',
   'instagram: gone.',
   'Day 3 without instagram: still hard',
-  'twitter: exhausting, as always'
+  'twitter: exhausting, as always',
+  'instagram: worth it?'
 ];
 
 for (const text of ordinaryWriting) {
@@ -64,6 +65,8 @@ const identifyingWriting = [
   ['social_or_messaging_handle', 'tiktok: ana_23'],
   ['social_or_messaging_handle', 'instagram: anushka'],
   ['social_or_messaging_handle', 'my insta: anushka.'],
+  ['social_or_messaging_handle', 'instagram: anushka?'],
+  ['social_or_messaging_handle', 'add me, insta: "anushka"'],
   ['social_or_messaging_handle', 'snap: kavya, insta: kavya'],
   ['social_or_messaging_handle', 'tiktok.com/@ana_23'],
   ['external_link', 'my site is ana.co'],
