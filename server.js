@@ -3440,6 +3440,9 @@ app.post('/admin/logout', requireAdmin, (req, res) => {
 app.get('/admin/me', requireAdmin, (req, res) => {
   res.json({
     admin: { email: req.admin.email, role: req.admin.role },
+    // The dashboard loads only what this role may read, so expected 403s
+    // never count against the admin rate limiter.
+    can: req.admin.role === 'admin' ? '*' : Object.keys(adminAuth.ROUTE_ROLES).filter((k) => adminAuth.ROUTE_ROLES[k].includes(req.admin.role)),
   });
 });
 

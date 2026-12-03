@@ -82,6 +82,30 @@ const { ready, createUser, check, finish } = startServer({ port: 9893, name: 'ad
     });
   }
 
+  await check('the dashboard loads only routes the role may read, so refreshes never hit 403 or 429', async () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'admin.html'), 'utf8');
+    const loaders = [...html.matchAll(/\['(GET [^']+)',load\w+\]/g)].map((m) => m[1]);
+    assert.ok(loaders.length >= 9, `dashboard loaders found: ${loaders}`);
+    for (const role of ['moderator', 'support']) {
+      const me = await req(people[role], 'GET', '/admin/me');
+      assert.ok(Array.isArray(me.body.can), `${role} /admin/me lists what it can do`);
+      const may = (route) => me.body.can.includes(route);
+      // Three refreshes from one IP, as an operator's browser would send.
+      const bad = [];
+      for (let i = 0; i < 3; i++) {
+        for (const route of ['GET /admin/reports', 'GET /admin/stats', ...loaders.filter(may)]) {
+          const r = await req(people[role], 'GET', route.slice(4), null, { 'x-forwarded-for': `10.8.0.${role.length}` });
+          if (r.status >= 400) bad.push(`${route} -> ${r.status}`);
+        }
+      }
+      assert.deepStrictEqual(bad, [], role);
+      for (const route of loaders.filter((r) => !may(r))) {
+        assert.ok(!adminAuth.isAllowed(role, 'GET', route.slice(4)), `${role} skips ${route} it may read`);
+      }
+    }
+    assert.strictEqual((await req(people.admin, 'GET', '/admin/me')).body.can, '*');
+  });
+
   await check('only an admin can remove a member', async () => {
     for (const role of ['moderator', 'support']) {
       const r = await req(people[role], 'POST', '/admin/remove-user', { user_id: 'member@roles.test' });
