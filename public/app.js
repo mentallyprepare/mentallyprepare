@@ -3781,16 +3781,16 @@ function spawnParticles() {
 
 function getStreakNudge(streak) {
   const nudges = {
-    3: "3 days straight — you're building something real.",
+    3: "3 nights in a row. You're building something real.",
     5: "5 days of showing up. Your partner notices.",
     7: "One full week. That takes commitment.",
-    10: "10 days in — most people never get this far.",
+    10: "10 nights in. Most people never get this far.",
     14: "Two weeks of honesty. You're not the same person who started.",
     17: "Almost there. The finish line is glowing.",
     21: "21 days. You did it. Every single night."
   };
   const keys = Object.keys(nudges).map(Number).filter(k => k <= streak).sort((a,b) => b - a);
-  return keys.length ? nudges[keys[0]] : `${streak}-day streak — keep going.`;
+  return keys.length ? nudges[keys[0]] : `${streak} nights in a row.`;
 }
 
 function shareArchetype() {
