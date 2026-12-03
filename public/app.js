@@ -635,6 +635,18 @@ let localArchetype = '';
 let currentMood = null;
 let matchPollTimer = null;
 let countdownTimer = null;
+// The night the journal screen was drawn for, and its pending draft autosave.
+let journalDay = null;
+let draftTimer = null;
+
+// Drops a pending autosave. With flush, saves the words still on screen first.
+function stopDraftAutosave(flush) {
+  if (!draftTimer) return;
+  clearTimeout(draftTimer);
+  draftTimer = null;
+  const area = flush && document.getElementById('journal-draft');
+  if (area) sessionStorage.setItem('mp-draft', area.value);
+}
 let selectedPrompt = null;
 let promptChoiceOffset = 0;
 let motionRaf = null;
@@ -1638,6 +1650,7 @@ async function logout() {
   if (firebaseAuthClient) await firebaseAuthClient.signOut().catch(() => {});
   await api('POST', '/logout');
   state = null;
+  stopDraftAutosave(false);
   sessionStorage.removeItem('mp-draft');
   showLanding();
   toast('Logged out ✓');
@@ -2457,6 +2470,8 @@ function goToJournal() {
 function renderJournal() {
   if (!state || !state.match) return;
   const day = state.match.day;
+  journalDay = day;
+  stopDraftAutosave(true);
   const arch = archetypes[state.user.archetype];
   const matchArch = state.match.partner ? archetypes[state.match.partner.archetype] : null;
   const prompt = state.match.currentPrompt;
@@ -2595,12 +2610,11 @@ function renderJournal() {
   });
   const journalDraft = document.getElementById('journal-draft');
   if (journalDraft) {
-    let draftTimer = null;
     journalDraft.addEventListener('input', function() {
       updateWordCount(journalDraft);
       // Autosave, so a phone that closes the app mid-note keeps the words.
       clearTimeout(draftTimer);
-      draftTimer = setTimeout(function() { sessionStorage.setItem('mp-draft', journalDraft.value); }, 400);
+      draftTimer = setTimeout(function() { draftTimer = null; sessionStorage.setItem('mp-draft', journalDraft.value); }, 400);
     });
   }
   const sealEntryBtn = document.getElementById('sealEntryBtn');
@@ -2720,10 +2734,11 @@ async function sealEntry() {
   // Keep the words safe before anything can re-render the page.
   sessionStorage.setItem('mp-draft', area.value);
   try {
-    const result = await postWithPiiConfirm('/entry', { text, mood: currentMood, selectedPrompt: selectedPrompt || null, day: state && state.match ? state.match.day : undefined },
+    const result = await postWithPiiConfirm('/entry', { text, mood: currentMood, selectedPrompt: selectedPrompt || null, day: journalDay || undefined },
       'This may reveal who you are. Please remove personal details to keep this space anonymous. Continue only if you understand the risk.');
     if (!result) return;
     if (window.mpGaTrack) window.mpGaTrack('note_written');
+    stopDraftAutosave(false);
     sessionStorage.removeItem('mp-draft');
     currentMood = null;
     await loadState();
