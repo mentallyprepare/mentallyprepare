@@ -18,10 +18,12 @@ function sendAppPage(req, res, rootDir, baseUrl) {
     .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
     .replace(/<meta name="description" content="[^"]*"\/>/, `<meta name="description" content="${description}"/>`)
     .replace(/<h1 class="hero-h1">[^<]*<\/h1>/, `<h1 class="hero-h1">${heading}</h1>`);
+  // The page itself carries the robots meta tag; sending it again as a header
+  // is reported as a duplicate noindex by site auditors.
+  res.removeHeader('X-Robots-Tag');
   if (req.originalUrl === '/app') {
-    res.removeHeader('X-Robots-Tag');
     return res.type('html').send(html.replace(
-      '<meta name="robots" content="noindex, nofollow"/>',
+      '<meta name="robots" content="noindex, follow"/>',
       `<link rel="canonical" href="${baseUrl}/app"/>`
     ));
   }
@@ -70,31 +72,25 @@ function registerStaticRoutes(app, { baseUrl, rootDir, requireAdmin }) {
   });
 
   app.get('/app/*', (req, res) => {
-    res.set('X-Robots-Tag', 'noindex, nofollow');
+    res.set('X-Robots-Tag', 'noindex, follow');
     res.sendFile(path.join(rootDir, 'public', 'app.html'));
   });
 
   ['/signup', '/login', '/forgot', '/onboarding', '/scan', '/room'].forEach((route) => {
     app.get(route, (req, res) => {
-      res.set('X-Robots-Tag', 'noindex, nofollow');
+      res.set('X-Robots-Tag', 'noindex, follow');
       res.sendFile(path.join(rootDir, 'public', 'app.html'));
     });
   });
 
   app.get('/sitemap.xml', (req, res) => {
     res.header('Content-Type', 'application/xml');
-    const blogUrls = BLOG_POSTS
-      .map((post) => `  <url><loc>${baseUrl}/blog/${post.slug}</loc><lastmod>${post.updated}</lastmod><priority>0.7</priority></url>`)
-      .join('\n');
-    const blogLastmod = BLOG_POSTS.length ? `<lastmod>${BLOG_POSTS.reduce((max, post) => post.updated > max ? post.updated : max, '')}</lastmod>` : '';
+    // Blog URLs are listed only in /blog/sitemap.xml so each page sits in one sitemap.
     res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${baseUrl}/</loc><priority>1.0</priority></url>
   <url><loc>${baseUrl}/app</loc><priority>0.8</priority></url>
   <url><loc>${baseUrl}/about</loc><priority>0.8</priority></url>
-  <url><loc>${baseUrl}/blog</loc>${blogLastmod}<priority>0.8</priority></url>
-  <url><loc>${baseUrl}/blog/author/anushka</loc><priority>0.5</priority></url>
-${blogUrls}
   <url><loc>${baseUrl}/safety</loc><priority>0.7</priority></url>
   <url><loc>${baseUrl}/privacy</loc><priority>0.5</priority></url>
   <url><loc>${baseUrl}/terms</loc><priority>0.5</priority></url>

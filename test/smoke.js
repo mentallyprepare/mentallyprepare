@@ -855,8 +855,8 @@ async function run() {
     for (const route of ['/app?screen=s-login', '/app?screen=s-signup', '/app?screen=constructor', '/app/', '/app/room', '/login', '/signup', '/forgot', '/onboarding', '/scan', '/room']) {
       const alias = await request('GET', route);
       assert.strictEqual(alias.status, 200, `${route} remains reachable`);
-      assert.match(alias.headers['x-robots-tag'] || '', /noindex/, `${route} has noindex`);
-      assert.match(alias.raw, /<meta name="robots"[^>]*noindex/, `${route} HTML has noindex`);
+      assert.match(alias.raw, /<meta name="robots" content="noindex, follow"/, `${route} HTML has noindex, follow`);
+      assert.doesNotMatch(alias.headers['x-robots-tag'] || '', /nofollow/, `${route} header does not add nofollow`);
     }
     ok('The public app is indexable and other app URLs are excluded');
   } catch (e) { fail('The public app is indexable and other app URLs are excluded', e); }
@@ -892,8 +892,10 @@ async function run() {
     assert.ok((index.headers['content-security-policy'] || '').includes('https://www.googletagmanager.com'), 'blog index uses public CSP');
     const blogDescription = index.raw.match(/<meta name="description" content="([^"]*)"\/>/)[1];
     assert.ok(blogDescription.length >= 150 && blogDescription.length <= 160, 'blog index description is 150–160 characters');
-    const sitemap = await request('GET', '/sitemap.xml');
-    assert.ok(sitemap.raw.includes('/blog</loc>'), 'sitemap lists blog index');
+    const sitemap = await request('GET', '/blog/sitemap.xml');
+    assert.ok(sitemap.raw.includes('/blog</loc>'), 'blog sitemap lists blog index');
+    const mainSitemap = await request('GET', '/sitemap.xml');
+    assert.ok(!mainSitemap.raw.includes('/blog'), 'blog URLs are listed only in the blog sitemap');
     for (const post of BLOG_POSTS) {
       const r = await request('GET', `/blog/${post.slug}`);
       assert.strictEqual(r.status, 200, `${post.slug} is served`);
@@ -909,7 +911,7 @@ async function run() {
         assert.notStrictEqual(postDescription, blogDescription, `${post.slug} description is distinct from the blog index`);
       }
       assert.ok(index.raw.includes(`href="/blog/${post.slug}"`), `blog index links to ${post.slug}`);
-      assert.ok(sitemap.raw.includes(`/blog/${post.slug}</loc>`), `sitemap lists ${post.slug}`);
+      assert.ok(sitemap.raw.includes(`/blog/${post.slug}</loc>`), `blog sitemap lists ${post.slug}`);
       const image = await request('GET', post.image);
       assert.strictEqual(image.status, 200, `${post.slug} image exists`);
     }
