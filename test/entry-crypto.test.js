@@ -40,9 +40,12 @@ check('the same text encrypts differently each time', () => withKey(KEY, () => {
   assert.notStrictEqual(crypto.encrypt('same'), crypto.encrypt('same'));
 }));
 
-check('encrypting twice does not double-encrypt', () => withKey(KEY, () => {
-  const once = crypto.encrypt('hello');
-  assert.strictEqual(crypto.encrypt(once), once);
+check('writing shaped exactly like a payload is still encrypted and reads back', () => withKey(KEY, () => {
+  const lookalike = `v1:${'A'.repeat(16)}:${'B'.repeat(22)}:hello`;
+  assert.ok(crypto.isEncrypted(lookalike), 'test input has the payload shape');
+  const enc = crypto.encrypt(lookalike);
+  assert.notStrictEqual(enc, lookalike);
+  assert.strictEqual(crypto.decrypt(enc), lookalike);
 }));
 
 check('altered ciphertext is rejected', () => withKey(KEY, () => {
@@ -71,9 +74,11 @@ check('writing that merely looks like the format is left alone', () => withKey(K
   }
 }));
 
-check('without a key, text is stored as written', () => withKey(null, () => {
+check('without a key, text is stored and read as written', () => withKey(null, () => {
   assert.strictEqual(crypto.hasKey(), false);
   assert.strictEqual(crypto.encrypt('plain'), 'plain');
+  const lookalike = `v1:${'A'.repeat(16)}:${'B'.repeat(22)}:x`;
+  assert.deepStrictEqual(crypto.decryptValue({ text: lookalike }), { text: lookalike });
 }));
 
 check('a malformed key is refused', () => {
@@ -124,27 +129,29 @@ check('rows written before the key existed are read as-is, then converted', () =
     d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('old plain entry');
     d.prepare('INSERT INTO comments (text) VALUES (encrypt_text(?))').run('old reply');
     d.prepare('INSERT INTO crisis_review (content) VALUES (encrypt_text(?))').run('old review');
+    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (2, 1, encrypt_text(?))').run(`v1:${'A'.repeat(16)}:${'B'.repeat(22)}:x`);
     assert.strictEqual(crypto.encryptExistingRows(d).skipped, 'no key');
     return d;
   });
   withKey(KEY, () => {
     assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'old plain entry');
     const dry = crypto.encryptExistingRows(db, { dryRun: true });
-    assert.strictEqual(dry.counts.entries.encrypted, 1);
+    assert.strictEqual(dry.counts.entries.encrypted, 2, 'a plain row shaped like a payload counts too');
     assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, 'old plain entry', 'dry run writes nothing');
     const first = crypto.encryptExistingRows(db);
     assert.deepStrictEqual(
       Object.fromEntries(Object.entries(first.counts).map(([t, c]) => [t, c.encrypted])),
-      { entries: 1, comments: 1, crisis_review: 1 }
+      { entries: 2, comments: 1, crisis_review: 1 }
     );
     for (const [table, column] of [['entries', 'text'], ['comments', 'text'], ['crisis_review', 'content']]) {
       assert.ok(crypto.isEncrypted(raw(db, `SELECT ${column} AS v FROM ${table}`).get().v), `${table} encrypted`);
     }
     assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'old plain entry');
     assert.strictEqual(db.prepare('SELECT content FROM crisis_review').get().content, 'old review');
+    assert.strictEqual(db.prepare('SELECT text FROM entries WHERE user_id = 2').get().text, `v1:${'A'.repeat(16)}:${'B'.repeat(22)}:x`);
     const second = crypto.encryptExistingRows(db);
     assert.strictEqual(second.counts.entries.encrypted, 0, 'rerun changes nothing');
-    assert.strictEqual(second.counts.entries.already, 1);
+    assert.strictEqual(second.counts.entries.already, 2);
   });
   db.close();
 });
