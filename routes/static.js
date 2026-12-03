@@ -72,13 +72,13 @@ function registerStaticRoutes(app, { baseUrl, rootDir, requireAdmin }) {
   });
 
   app.get('/app/*', (req, res) => {
-    res.set('X-Robots-Tag', 'noindex, follow');
+    res.removeHeader('X-Robots-Tag'); // app.html carries the noindex meta tag
     res.sendFile(path.join(rootDir, 'public', 'app.html'));
   });
 
   ['/signup', '/login', '/forgot', '/onboarding', '/scan', '/room'].forEach((route) => {
     app.get(route, (req, res) => {
-      res.set('X-Robots-Tag', 'noindex, follow');
+      res.removeHeader('X-Robots-Tag'); // app.html carries the noindex meta tag
       res.sendFile(path.join(rootDir, 'public', 'app.html'));
     });
   });

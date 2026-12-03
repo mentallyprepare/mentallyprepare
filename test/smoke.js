@@ -856,7 +856,7 @@ async function run() {
       const alias = await request('GET', route);
       assert.strictEqual(alias.status, 200, `${route} remains reachable`);
       assert.match(alias.raw, /<meta name="robots" content="noindex, follow"/, `${route} HTML has noindex, follow`);
-      assert.doesNotMatch(alias.headers['x-robots-tag'] || '', /nofollow/, `${route} header does not add nofollow`);
+      assert.strictEqual(alias.headers['x-robots-tag'], undefined, `${route} sends noindex once, in the HTML`);
     }
     ok('The public app is indexable and other app URLs are excluded');
   } catch (e) { fail('The public app is indexable and other app URLs are excluded', e); }
