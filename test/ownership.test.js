@@ -105,6 +105,13 @@ const marker = (who, what) => `zq${who}${what}marker`.toLowerCase();
 // other members' answers as anonymous "whispers", and Rooms is an anonymous
 // public wall. Each is checked separately for identity fields. Anywhere else,
 // these markers count as a leak.
+// A partner's journal entries and replies are shown on /api/me (sealed until
+// midnight). No other endpoint may return a partner's private writing.
+const PARTNER_SHARED = {
+  '/api/me': new Set(['entry', 'reply']),
+};
+const partnerOf = { A: 'B', B: 'A', C: 'D', D: 'C' };
+
 const SHARED_BY_DESIGN = {
   '/api/tonights-question': new Set(['question']),
   '/api/rooms': new Set(['roomcard', 'roomcomment']),
@@ -223,6 +230,12 @@ const SHARED_BY_DESIGN = {
         if (res.status !== 200) { leaks.push(`${p}: status ${res.status}, so the endpoint was not exercised`); continue; }
         const found = leakedMarkers(res.body, strangersOf(who), p);
         if (found.length) leaks.push(`${p}: ${found.join(', ')}`);
+        const partner = partnerOf[who];
+        if (partner) {
+          const allowed = PARTNER_SHARED[p] || new Set();
+          const fromPartner = leakedMarkers(res.body, [partner], p).filter((m) => !allowed.has(m.slice(3, -6)));
+          if (fromPartner.length) leaks.push(`${p}: partner ${fromPartner.join(', ')}`);
+        }
         if (/v1:[A-Za-z0-9_-]{8,}:/.test(JSON.stringify(res.body))) leaks.push(`${p}: returned ciphertext`);
       }
       assert.deepStrictEqual(leaks, []);
@@ -250,7 +263,7 @@ const SHARED_BY_DESIGN = {
     assert.strictEqual(comments.status, 200, JSON.stringify(comments.body));
     for (const body of [cards.body, comments.body]) {
       const text = JSON.stringify(body);
-      assert.ok(!/author_id|user_id|"email"|Person [A-E]|College [A-E]/.test(text), text);
+      assert.ok(!/author_?id|user_?id|"email"|person [a-e]|college [a-e]/i.test(text), text);
     }
   });
 
@@ -328,7 +341,8 @@ const SHARED_BY_DESIGN = {
   await check('writes: C\'s entry, reply and reaction land on C\'s own match only', async () => {
     const smuggle = { user_id: ids.A, userId: ids.A, match_id: matchAB, matchId: matchAB };
     await raw(sessions.C, 'POST', '/api/entry', { ...smuggle, text: 'an ordinary night, nothing much', mood: 'x' });
-    await raw(sessions.C, 'POST', '/api/comment', { ...smuggle, day: 1, text: 'thank you for this' });
+    const comment = await raw(sessions.C, 'POST', '/api/comment', { ...smuggle, day: 1, text: 'thank you for this' });
+    assert.strictEqual(comment.status, 200, JSON.stringify(comment.body));
     await raw(sessions.C, 'POST', '/api/react', { ...smuggle, day: 1, emoji: '🤍' });
     for (const table of ['entries', 'comments', 'reactions']) {
       assert.strictEqual(countOn(table, matchAB, ids.C), 0, `${table} row written on A+B's match`);
@@ -338,6 +352,9 @@ const SHARED_BY_DESIGN = {
     // Control: the writes themselves succeeded, on C's own match.
     assert.strictEqual(countOn('entries', matchCD, ids.C), 2, 'C\'s new entry was not saved on C+D');
     assert.strictEqual(countOn('reactions', matchCD, ids.C), 1, 'C\'s reaction was not saved on C+D');
+    assert.strictEqual(
+      dec(db.prepare('SELECT text FROM comments WHERE user_id = ? AND match_id = ? AND day = 1').get(ids.C, matchCD).text),
+      'thank you for this', 'C\'s reply was not saved on C+D');
     assert.strictEqual(
       dec(db.prepare('SELECT text FROM comments WHERE user_id = ? AND match_id = ? AND day = 1').get(ids.A, matchAB).text),
       marker('A', 'reply'), 'A\'s reply was overwritten');
@@ -461,6 +478,8 @@ const SHARED_BY_DESIGN = {
   await check('delete account: E deleting their account leaves everyone else intact', async () => {
     const res = await raw(sessions.E, 'DELETE', '/api/account', { password: 'password123', user_id: ids.A });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    const e = db.prepare('SELECT account_status FROM users WHERE id = ?').get(ids.E);
+    assert.ok(!e || e.account_status === 'deleted', `E was not deleted: ${JSON.stringify(e)}`);
     for (const who of ['A', 'B', 'C', 'D']) {
       const u = db.prepare('SELECT account_status FROM users WHERE id = ?').get(ids[who]);
       assert.ok(u && u.account_status !== 'deleted', `${who} was affected`);
