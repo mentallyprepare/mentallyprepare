@@ -47,7 +47,10 @@ const ordinaryWriting = [
   'My friends DM me every day and I never answer.',
   'Nobody dms me anymore.',
   'This is my instagram detox week.',
-  'Music is my escape.'
+  'Music is my escape.',
+  'My Instagram username is annoying to change.',
+  'My insta handle is embarrassing, honestly.',
+  'My snapchat id was hacked last year'
 ];
 
 for (const text of ordinaryWriting) {
@@ -72,6 +75,9 @@ const identifyingWriting = [
   ['social_or_messaging_handle', 'instagram: anushka?'],
   ['social_or_messaging_handle', 'instagram: anushka is my handle'],
   ['social_or_messaging_handle', 'kavya is my insta id'],
+  ['social_or_messaging_handle', 'my instagram username is anushka'],
+  ['social_or_messaging_handle', 'fb id: kavya'],
+  ['social_or_messaging_handle', 'instagram handle: kavya sharma'],
   ['social_or_messaging_handle', 'anushka is my username there'],
   ['social_or_messaging_handle', 'add me, insta: "anushka"'],
   ['social_or_messaging_handle', 'snap: kavya, insta: kavya'],
