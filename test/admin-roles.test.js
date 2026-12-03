@@ -100,6 +100,11 @@ const { ready, createUser, check, finish } = startServer({ port: 9893, name: 'ad
     assert.ok(!JSON.stringify(row).includes('member@roles.test'), 'audit keeps no member email');
     assert.strictEqual(JSON.parse(row.metadata).status, 200);
 
+    await req(people.admin, 'POST', '/admin/manual-match', { user1_id: 'nobody-one@roles.test', user2_id: 'nobody-two@roles.test' });
+    const match = db.prepare("SELECT * FROM admin_audit WHERE action = 'POST /admin/manual-match' ORDER BY id DESC LIMIT 1").get();
+    assert.ok(match, 'manual-match audited');
+    assert.ok(!JSON.stringify(match).includes('nobody-'), `manual-match audit keeps no email: ${JSON.stringify(match)}`);
+
     const status = db.prepare("SELECT * FROM admin_audit WHERE action = 'POST /admin/report-status' AND actor_label LIKE 'moderator@%'").get();
     assert.ok(status, 'moderator report decision audited');
     assert.strictEqual(status.target_id, String(reportId));

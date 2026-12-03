@@ -65,10 +65,14 @@ function run(argv, { db, env = process.env, out = console.log } = {}) {
       const row = find();
       if (!row) throw new Error(`no admin account for ${email}`);
       if (!adminAuth.ROLES.includes(b)) throw new Error(`role must be one of ${adminAuth.ROLES.join(', ')}`);
-      if (row.role === 'admin' && b !== 'admin' && row.active && activeAdmins() <= 1) {
-        throw new Error('refusing to remove the last active admin');
-      }
-      db.prepare('UPDATE admin_users SET role = ? WHERE id = ?').run(b, row.id);
+      // Check and write in one IMMEDIATE transaction so two operators can't
+      // each demote a different admin and leave none.
+      db.transaction(() => {
+        if (row.role === 'admin' && b !== 'admin' && row.active && activeAdmins() <= 1) {
+          throw new Error('refusing to remove the last active admin');
+        }
+        db.prepare('UPDATE admin_users SET role = ? WHERE id = ?').run(b, row.id);
+      }).immediate();
       audit('admin_user.role', { from: row.role, to: b });
       out(`✓ ${email} is now ${b}`);
       return { email, role: b };
@@ -88,10 +92,12 @@ function run(argv, { db, env = process.env, out = console.log } = {}) {
       const row = find();
       if (!row) throw new Error(`no admin account for ${email}`);
       const active = cmd === 'activate' ? 1 : 0;
-      if (!active && row.role === 'admin' && row.active && activeAdmins() <= 1) {
-        throw new Error('refusing to deactivate the last active admin');
-      }
-      db.prepare('UPDATE admin_users SET active = ? WHERE id = ?').run(active, row.id);
+      db.transaction(() => {
+        if (!active && row.role === 'admin' && row.active && activeAdmins() <= 1) {
+          throw new Error('refusing to deactivate the last active admin');
+        }
+        db.prepare('UPDATE admin_users SET active = ? WHERE id = ?').run(active, row.id);
+      }).immediate();
       audit(`admin_user.${cmd}`);
       out(`✓ ${email} ${active ? 'activated' : 'deactivated'}`);
       return { email, active };

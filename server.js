@@ -3388,7 +3388,7 @@ function requireAdmin(req, res, next) {
       adminAuth.logAdminAction(db, req, `${req.method} ${routePath}`, {
         targetType: paramKey || targetKey || null,
         targetId: auditTargetId(paramKey ? req.params[paramKey] : targetKey ? body[targetKey] : null),
-        metadata: { status: res.statusCode, ...(body.user2_id != null ? { user2_id: body.user2_id } : {}) },
+        metadata: { status: res.statusCode, ...(body.user2_id != null ? { user2_id: auditTargetId(body.user2_id) } : {}) },
       });
     });
   }
