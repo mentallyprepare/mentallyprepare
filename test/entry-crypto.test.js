@@ -1,0 +1,153 @@
+'use strict';
+
+// Unit checks for lib/entry-crypto: round trips, tamper and wrong-key
+// rejection, plain text that must never be mistaken for ciphertext, and the
+// database wiring (encrypt_text on write, automatic decrypt on read, and the
+// one-time conversion of rows written before the key existed).
+
+const assert = require('assert');
+const Database = require('better-sqlite3');
+const crypto = require('../lib/entry-crypto');
+
+let failed = 0;
+function check(name, fn) {
+  try { fn(); console.log(`  PASS: ${name}`); }
+  catch (e) { failed++; console.log(`  FAIL: ${name} - ${e.message}`); }
+}
+function withKey(key, fn) {
+  const before = process.env.ENTRIES_ENCRYPTION_KEY;
+  if (key == null) delete process.env.ENTRIES_ENCRYPTION_KEY; else process.env.ENTRIES_ENCRYPTION_KEY = key;
+  crypto._resetKeyCacheForTests();
+  try { return fn(); } finally {
+    if (before == null) delete process.env.ENTRIES_ENCRYPTION_KEY; else process.env.ENTRIES_ENCRYPTION_KEY = before;
+    crypto._resetKeyCacheForTests();
+  }
+}
+
+const KEY = crypto.generateKey();
+const OTHER_KEY = crypto.generateKey();
+
+check('round trip keeps the exact text, including Hindi, emoji and newlines', () => withKey(KEY, () => {
+  for (const text of ['I feel anxious tonight.', 'आज बहुत थका हुआ हूँ 🌓\nकल बेहतर होगा', '', ' leading and trailing ']) {
+    const enc = crypto.encrypt(text);
+    assert.ok(crypto.isEncrypted(enc), `encrypted form for ${JSON.stringify(text)}`);
+    assert.ok(!enc.includes(text) || text === '', 'ciphertext does not contain the text');
+    assert.strictEqual(crypto.decrypt(enc), text);
+  }
+}));
+
+check('the same text encrypts differently each time', () => withKey(KEY, () => {
+  assert.notStrictEqual(crypto.encrypt('same'), crypto.encrypt('same'));
+}));
+
+check('encrypting twice does not double-encrypt', () => withKey(KEY, () => {
+  const once = crypto.encrypt('hello');
+  assert.strictEqual(crypto.encrypt(once), once);
+}));
+
+check('altered ciphertext is rejected', () => withKey(KEY, () => {
+  const enc = crypto.encrypt('do not change me');
+  const parts = enc.split(':');
+  const ct = Buffer.from(parts[3], 'base64url');
+  ct[0] ^= 1;
+  parts[3] = ct.toString('base64url');
+  assert.throws(() => crypto.decrypt(parts.join(':')));
+}));
+
+check('a different key cannot read it', () => {
+  const enc = withKey(KEY, () => crypto.encrypt('secret'));
+  withKey(OTHER_KEY, () => assert.throws(() => crypto.decrypt(enc)));
+});
+
+check('ciphertext without a key fails loudly instead of showing garbage', () => {
+  const enc = withKey(KEY, () => crypto.encrypt('secret'));
+  withKey(null, () => assert.throws(() => crypto.decrypt(enc), /not set/));
+});
+
+check('writing that merely looks like the format is left alone', () => withKey(KEY, () => {
+  for (const text of ['v1:hello:world:x', 'v1: my first entry: day one: ok', 'v1:abc']) {
+    assert.strictEqual(crypto.isEncrypted(text), false, text);
+    assert.strictEqual(crypto.decrypt(text), text);
+  }
+}));
+
+check('without a key, text is stored as written', () => withKey(null, () => {
+  assert.strictEqual(crypto.hasKey(), false);
+  assert.strictEqual(crypto.encrypt('plain'), 'plain');
+}));
+
+check('a malformed key is refused', () => {
+  withKey('not base64!!', () => assert.throws(() => crypto.hasKey(), /base64/));
+  withKey(Buffer.alloc(16).toString('base64'), () => assert.throws(() => crypto.hasKey(), /32 bytes/));
+});
+
+function makeDb() {
+  const db = new Database(':memory:');
+  crypto.installEncryption(db);
+  db.exec(`
+    CREATE TABLE entries (id INTEGER PRIMARY KEY, user_id INTEGER, day INTEGER, text TEXT NOT NULL, mood TEXT);
+    CREATE TABLE comments (id INTEGER PRIMARY KEY, text TEXT NOT NULL);
+    CREATE TABLE crisis_review (id INTEGER PRIMARY KEY, content TEXT NOT NULL);
+  `);
+  return db;
+}
+const raw = (db, sql) => Object.getPrototypeOf(db).prepare.call(db, sql);
+
+check('encrypt_text() stores ciphertext and every read returns plain text', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.prepare('INSERT INTO entries (user_id, day, text, mood) VALUES (?, ?, encrypt_text(?), ?)').run(1, 1, 'day one words', '🌓');
+  const stored = raw(db, 'SELECT text FROM entries').get().text;
+  assert.ok(crypto.isEncrypted(stored), 'stored encrypted');
+  assert.strictEqual(db.prepare('SELECT * FROM entries').get().text, 'day one words');
+  assert.strictEqual(db.prepare('SELECT * FROM entries').all()[0].text, 'day one words');
+  assert.strictEqual([...db.prepare('SELECT text FROM entries').iterate()][0].text, 'day one words');
+  assert.strictEqual(db.prepare('SELECT text FROM entries').pluck().get(), 'day one words');
+  assert.deepStrictEqual(db.prepare('SELECT day, text FROM entries').raw().get(), [1, 'day one words']);
+  assert.strictEqual(db.prepare('SELECT mood FROM entries').get().mood, '🌓', 'other columns untouched');
+  db.close();
+}));
+
+check('upserts keep the stored value encrypted', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.exec('CREATE UNIQUE INDEX u ON entries(user_id, day)');
+  const upsert = db.prepare('INSERT INTO entries (user_id, day, text) VALUES (?, ?, encrypt_text(?)) ON CONFLICT(user_id, day) DO UPDATE SET text = excluded.text');
+  upsert.run(1, 1, 'first');
+  upsert.run(1, 1, 'second');
+  assert.ok(crypto.isEncrypted(raw(db, 'SELECT text FROM entries').get().text));
+  assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'second');
+  db.close();
+}));
+
+check('rows written before the key existed are read as-is, then converted', () => {
+  const db = withKey(null, () => {
+    const d = makeDb();
+    d.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('old plain entry');
+    d.prepare('INSERT INTO comments (text) VALUES (encrypt_text(?))').run('old reply');
+    d.prepare('INSERT INTO crisis_review (content) VALUES (encrypt_text(?))').run('old review');
+    assert.strictEqual(crypto.encryptExistingRows(d).skipped, 'no key');
+    return d;
+  });
+  withKey(KEY, () => {
+    assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'old plain entry');
+    const dry = crypto.encryptExistingRows(db, { dryRun: true });
+    assert.strictEqual(dry.counts.entries.encrypted, 1);
+    assert.strictEqual(raw(db, 'SELECT text FROM entries').get().text, 'old plain entry', 'dry run writes nothing');
+    const first = crypto.encryptExistingRows(db);
+    assert.deepStrictEqual(
+      Object.fromEntries(Object.entries(first.counts).map(([t, c]) => [t, c.encrypted])),
+      { entries: 1, comments: 1, crisis_review: 1 }
+    );
+    for (const [table, column] of [['entries', 'text'], ['comments', 'text'], ['crisis_review', 'content']]) {
+      assert.ok(crypto.isEncrypted(raw(db, `SELECT ${column} AS v FROM ${table}`).get().v), `${table} encrypted`);
+    }
+    assert.strictEqual(db.prepare('SELECT text FROM entries').get().text, 'old plain entry');
+    assert.strictEqual(db.prepare('SELECT content FROM crisis_review').get().content, 'old review');
+    const second = crypto.encryptExistingRows(db);
+    assert.strictEqual(second.counts.entries.encrypted, 0, 'rerun changes nothing');
+    assert.strictEqual(second.counts.entries.already, 1);
+  });
+  db.close();
+});
+
+console.log(failed ? `\n  ${failed} failed` : '\n  All entry encryption checks passed');
+process.exit(failed ? 1 : 0);

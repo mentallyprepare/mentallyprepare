@@ -7,6 +7,7 @@
 
 const assert = require('assert');
 const { startServer } = require('./helpers/server-harness');
+const { decrypt } = require('../lib/entry-crypto');
 
 const { ready, createUser, login, call, check, finish } = startServer({ port: 9879, name: 'partner-replies' });
 
@@ -16,7 +17,7 @@ const { ready, createUser, login, call, check, finish } = startServer({ port: 98
   const b = createUser({ name: 'Lata', email: 'reply-b@test.example', college: 'Uni Two', archetype: 'connector' });
   const matchId = db.prepare("INSERT INTO matches (user1_id, user2_id, started_at) VALUES (?, ?, datetime('now', '-3 days'))").run(a, b).lastInsertRowid;
   db.prepare("INSERT INTO entries (user_id, match_id, day, text, mood, prompt) VALUES (?, ?, 1, 'partner note', 'x', 'p')").run(b, matchId);
-  const replyText = () => (db.prepare('SELECT text FROM comments WHERE user_id = ? AND day = 1').get(a) || {}).text;
+  const replyText = () => decrypt((db.prepare('SELECT text FROM comments WHERE user_id = ? AND day = 1').get(a) || {}).text);
   let kavya;
 
   await check('a reply with an Instagram handle is refused and not saved', async () => {

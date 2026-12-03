@@ -161,6 +161,20 @@ function initializeDatabase(preferredDir) {
 
 // resolveDataDir removed — initializeDatabase() handles data dir resolution.
 const { DATA_DIR, DB_PATH, db } = initializeDatabase(requestedDataDir);
+
+// Encryption at rest for what people write (see lib/entry-crypto.js). Installed
+// before any statement is prepared so every read is decrypted. Production
+// refuses to start without the key rather than writing journal entries in
+// plain text.
+const entryCrypto = require('./lib/entry-crypto');
+entryCrypto.installEncryption(db);
+if (IS_PROD && !entryCrypto.hasKey()) {
+  throw new Error(
+    'ENTRIES_ENCRYPTION_KEY is required in production. Generate one with: ' +
+    "node -e \"console.log(require('./lib/entry-crypto').generateKey())\" " +
+    'and set it in Railway. Keep a copy somewhere safe: without it, encrypted entries cannot be read.'
+  );
+}
 if (IS_PROD && DATA_DIR === __dirname) {
   console.warn('Using app directory for data storage. SQLite data will be ephemeral until a Railway volume is mounted.');
 } else if (IS_PROD && !process.env.RAILWAY_VOLUME_MOUNT_PATH && !process.env.DATA_DIR) {
@@ -1081,9 +1095,9 @@ function handleReadinessText(req, res) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const insertMatch = db.prepare('INSERT INTO matches (id, user1_id, user2_id, started_at) VALUES (?, ?, ?, ?)');
-    const insertEntry = db.prepare('INSERT INTO entries (id, user_id, match_id, day, text, mood, prompt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const insertEntry = db.prepare('INSERT INTO entries (id, user_id, match_id, day, text, mood, prompt, created_at) VALUES (?, ?, ?, ?, encrypt_text(?), ?, ?, ?)');
     const insertReveal = db.prepare('INSERT INTO reveals (id, match_id, user_id, choice, created_at) VALUES (?, ?, ?, ?, ?)');
-    const insertComment = db.prepare('INSERT INTO comments (id, user_id, match_id, day, text, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+    const insertComment = db.prepare('INSERT INTO comments (id, user_id, match_id, day, text, created_at) VALUES (?, ?, ?, ?, encrypt_text(?), ?)');
 
     const migrate = db.transaction(() => {
       for (const u of (data.users || [])) {
@@ -1132,6 +1146,19 @@ try {
 } catch (err) {
   console.error('✗ Schema migration failed at boot:', err.message);
   throw err; // refuse to boot on a bad migration — the alternative is silent drift
+}
+
+// Encrypt any rows still stored as plain text (written before the key was
+// set). Idempotent; a no-op once everything is encrypted or without a key.
+try {
+  const { counts, skipped } = entryCrypto.encryptExistingRows(db);
+  const encrypted = Object.values(counts).reduce((n, c) => n + c.encrypted, 0);
+  if (skipped) console.log(`  ✦ Entry encryption off (${skipped})`);
+  else if (encrypted) console.log(`✓ encrypted ${encrypted} existing rows: ${JSON.stringify(counts)}`);
+  else console.log('  ✦ Entry encryption on');
+} catch (err) {
+  console.error('✗ Encrypting existing rows failed at boot:', err.message);
+  throw err;
 }
 
 // --- Admin bootstrap ----------------
@@ -1290,7 +1317,7 @@ const stmts = {
   clearQuietNight: db.prepare('DELETE FROM quiet_nights WHERE user_id = ? AND match_id = ? AND day = ?'),
   upsertEntry: db.prepare(`
     INSERT INTO entries (user_id, match_id, day, text, mood, prompt)
-    VALUES (?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, encrypt_text(?), ?, ?)
     ON CONFLICT(user_id, match_id, day) DO UPDATE SET text = excluded.text, mood = excluded.mood
   `),
   deleteUserEntries: db.prepare('DELETE FROM entries WHERE user_id = ?'),
@@ -1298,7 +1325,7 @@ const stmts = {
   getWaitingEntry: db.prepare('SELECT * FROM waiting_entries WHERE user_id = ?'),
   upsertWaitingEntry: db.prepare(`
     INSERT INTO waiting_entries (user_id, text, mood, prompt)
-    VALUES (?, ?, ?, ?)
+    VALUES (?, encrypt_text(?), ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       text = excluded.text,
       mood = excluded.mood,
@@ -1321,7 +1348,7 @@ const stmts = {
   getComment: db.prepare('SELECT * FROM comments WHERE user_id = ? AND match_id = ? AND day = ?'),
   upsertComment: db.prepare(`
     INSERT INTO comments (user_id, match_id, day, text)
-    VALUES (?, ?, ?, ?)
+    VALUES (?, ?, ?, encrypt_text(?))
     ON CONFLICT(user_id, match_id, day) DO UPDATE SET text = excluded.text, updated_at = datetime('now')
   `),
   deleteUserComments: db.prepare('DELETE FROM comments WHERE user_id = ?'),
@@ -1460,7 +1487,7 @@ const stmts = {
   getTonightsEntry: db.prepare('SELECT * FROM tonights_question_entries WHERE user_id = ? AND prompt_index = ?'),
   upsertTonightsEntry: db.prepare(`
     INSERT INTO tonights_question_entries (user_id, prompt_index, text, mood)
-    VALUES (?, ?, ?, ?)
+    VALUES (?, ?, encrypt_text(?), ?)
     ON CONFLICT(user_id, prompt_index) DO UPDATE SET text = excluded.text, mood = excluded.mood
   `),
   getTonightsWhispers: db.prepare(`
