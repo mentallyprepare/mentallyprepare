@@ -224,6 +224,37 @@ check('the cleanup stays due while another connection blocks the log checkpoint'
   fs.rmSync(dir, { recursive: true, force: true });
 }));
 
+check('an altered entry fails to read instead of showing scrambled text', () => withKey(KEY, () => {
+  const db = makeDb();
+  db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+  db.prepare('INSERT INTO entries (user_id, day, text) VALUES (1, 1, encrypt_text(?))').run('real words');
+  const stored = raw(db, 'SELECT text FROM entries').get().text;
+  const parts = stored.split(':');
+  const ct = Buffer.from(parts[3], 'base64url'); ct[0] ^= 1; parts[3] = ct.toString('base64url');
+  raw(db, 'UPDATE entries SET text = ?').run(parts.join(':'));
+  assert.throws(() => db.prepare('SELECT * FROM entries').get());
+  assert.throws(() => db.prepare('SELECT e.text AS t FROM entries e').all(), 'aliased column is still strict');
+  assert.throws(() => db.prepare('SELECT text FROM entries').pluck().get());
+  assert.throws(() => db.prepare('SELECT id, text FROM entries').raw().get());
+  db.close();
+}));
+
+check('a failed log checkpoint leaves the cleanup due', () => withKey(KEY, () => {
+  const db = makeDb();
+  crypto.encryptExistingRows(db);
+  raw(db, 'UPDATE entry_encryption_check SET scrub_pending = 1').run();
+  const pragma = db.pragma.bind(db);
+  db.pragma = (q, o) => {
+    if (String(q).startsWith('journal_mode')) return 'wal';
+    if (String(q).startsWith('wal_checkpoint')) throw new Error('disk I/O error');
+    return pragma(q, o);
+  };
+  crypto.encryptExistingRows(db);
+  db.pragma = pragma;
+  assert.strictEqual(raw(db, 'SELECT scrub_pending FROM entry_encryption_check').get().scrub_pending, 1);
+  db.close();
+}));
+
 check('payload-shaped text in another column reads back as stored', () => withKey(KEY, () => {
   const db = makeDb();
   db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
