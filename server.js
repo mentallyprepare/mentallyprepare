@@ -1165,8 +1165,7 @@ try {
 // If admin_users has zero active rows and ADMIN_BOOTSTRAP_EMAIL/
 // ADMIN_BOOTSTRAP_PASSWORD are set, create the first named admin. Idempotent
 // — once any active admin exists, this is a no-op and the bootstrap env
-// vars can be removed. The legacy ADMIN_PASSWORD header path in
-// requireAdmin below stays working as a grace fallback either way.
+// vars can be removed. Further admins: scripts/admin-users.js.
 try {
   adminAuth.bootstrapFirstAdmin(db, { log: (msg) => console.log(msg) });
 } catch (err) {
@@ -3356,49 +3355,49 @@ function loadAdminFromSession(req) {
   return { id: row.id, email: row.email, role: row.role };
 }
 
-// One-shot deprecation warning so we know when the legacy path is still in
-// use without spamming logs on every request.
-let legacyAdminWarned = false;
+// Admin targets are usually ids. An email (remove-user accepts one) is stored
+// only as a short hash, so the audit trail never keeps a deleted member's
+// address.
+function auditTargetId(value) {
+  if (value == null) return null;
+  const text = String(value);
+  if (!text.includes('@')) return text.slice(0, 120);
+  return 'sha256:' + crypto.createHash('sha256').update(text.trim().toLowerCase()).digest('hex').slice(0, 16);
+}
 
+// Every admin request needs a named session (POST /admin/login). The role
+// must be allowed for the route (adminAuth.ROUTE_ROLES; unlisted routes are
+// admin-only). Every admin write is recorded in admin_audit with the acting
+// admin, the route, the target ids and the response status.
 function requireAdmin(req, res, next) {
-  // Preferred path: a named admin session established via POST /admin/login.
-  const sessionAdmin = loadAdminFromSession(req);
-  if (sessionAdmin) {
-    req.admin = sessionAdmin;
-    return next();
+  const admin = loadAdminFromSession(req);
+  if (!admin) return res.status(401).json({ error: 'Unauthorized' });
+  req.admin = admin;
+
+  const routePath = (req.route && req.route.path) || req.path;
+  if (!adminAuth.isAllowed(admin.role, req.method, routePath)) {
+    adminAuth.logAdminAction(db, req, 'admin.forbidden', { metadata: { method: req.method, route: routePath } });
+    return res.status(403).json({ error: 'Your admin role cannot do this' });
   }
 
-  // Grace-period fallback: the legacy shared ADMIN_PASSWORD header. Kept so
-  // the current admin dashboard + existing ops scripts keep working while
-  // the UI is migrated. Every use is annotated in req.admin so the audit
-  // trail can distinguish "legacy shared" from a real named actor.
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  const rawHeader = req.headers['x-admin-password'] || req.headers['x-admin-key'];
-  const supplied = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
-  if (adminPassword && typeof supplied === 'string' && supplied) {
-    const expectedHash = crypto.createHash('sha256').update(String(adminPassword)).digest();
-    const suppliedHash = crypto.createHash('sha256').update(supplied).digest();
-    if (crypto.timingSafeEqual(expectedHash, suppliedHash)) {
-      req.admin = { id: null, email: 'legacy-shared', role: 'admin', legacy: true };
-      if (!legacyAdminWarned) {
-        legacyAdminWarned = true;
-        console.warn(
-          '⚠  Deprecated: an admin request used the legacy ADMIN_PASSWORD header path. ' +
-          'Migrate to a named admin (POST /admin/login) and remove ADMIN_PASSWORD from the environment ' +
-          'once every operator has an admin_users row.',
-        );
-      }
-      return next();
-    }
+  if (req.method !== 'GET' && req.method !== 'HEAD' && routePath !== '/admin/logout') {
+    const body = req.body || {};
+    const targetKey = ['user_id', 'report_id', 'match_id', 'user1_id', 'email'].find((k) => body[k] != null && typeof body[k] !== 'object');
+    const paramKey = req.params && (req.params.id != null ? 'id' : req.params.slug != null ? 'slug' : null);
+    res.on('finish', () => {
+      adminAuth.logAdminAction(db, req, `${req.method} ${routePath}`, {
+        targetType: paramKey || targetKey || null,
+        targetId: auditTargetId(paramKey ? req.params[paramKey] : targetKey ? body[targetKey] : null),
+        metadata: { status: res.statusCode, ...(body.user2_id != null ? { user2_id: body.user2_id } : {}) },
+      });
+    });
   }
-
-  return res.status(401).json({ error: 'Unauthorized' });
+  return next();
 }
 
 // --- Admin login/logout/me ---------------------------------------------------
-// Session-backed named-admin auth on top of admin_users. Sits alongside the
-// legacy header path above; a successful login sets req.session.adminId,
-// which requireAdmin then prefers over the shared-password fallback.
+// Session-backed named-admin auth on top of admin_users. A successful login
+// sets req.session.adminId, which requireAdmin checks on every admin request.
 app.post('/admin/login', authLimiter, (req, res) => {
   const { email, password } = req.body || {};
   if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
@@ -3440,7 +3439,7 @@ app.post('/admin/logout', requireAdmin, (req, res) => {
 
 app.get('/admin/me', requireAdmin, (req, res) => {
   res.json({
-    admin: { email: req.admin.email, role: req.admin.role, legacy: !!req.admin.legacy },
+    admin: { email: req.admin.email, role: req.admin.role },
   });
 });
 
