@@ -2441,6 +2441,7 @@ function goToJournal() {
       // Never clobber unsaved typing — re-render resets the textarea to the
       // last manually saved draft.
       const area = document.getElementById('journal-draft');
+      if (area && document.activeElement === area) return;
       if (area && area.value.trim() !== (sessionStorage.getItem('mp-draft') || '').trim()) return;
       renderTodayFromState();
     });
@@ -2593,7 +2594,15 @@ function renderJournal() {
     });
   });
   const journalDraft = document.getElementById('journal-draft');
-  if (journalDraft) journalDraft.addEventListener('input', function() { updateWordCount(journalDraft); });
+  if (journalDraft) {
+    let draftTimer = null;
+    journalDraft.addEventListener('input', function() {
+      updateWordCount(journalDraft);
+      // Autosave, so a phone that closes the app mid-note keeps the words.
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(function() { sessionStorage.setItem('mp-draft', journalDraft.value); }, 400);
+    });
+  }
   const sealEntryBtn = document.getElementById('sealEntryBtn');
   if (sealEntryBtn) sealEntryBtn.addEventListener('click', sealEntry);
   const saveDraftBtn = document.getElementById('saveDraftBtn');
@@ -2708,8 +2717,10 @@ async function sealEntry() {
   if (!text) { toast('A few words are enough before sealing.'); return; }
   if (!currentMood) { toast('Pick a mood before sealing — even a rough one.'); return; }
 
+  // Keep the words safe before anything can re-render the page.
+  sessionStorage.setItem('mp-draft', area.value);
   try {
-    const result = await postWithPiiConfirm('/entry', { text, mood: currentMood, selectedPrompt: selectedPrompt || null },
+    const result = await postWithPiiConfirm('/entry', { text, mood: currentMood, selectedPrompt: selectedPrompt || null, day: state && state.match ? state.match.day : undefined },
       'This may reveal who you are. Please remove personal details to keep this space anonymous. Continue only if you understand the risk.');
     if (!result) return;
     if (window.mpGaTrack) window.mpGaTrack('note_written');
@@ -2729,6 +2740,12 @@ async function sealEntry() {
     renderSealed(); go('s-sealed');
     maybeShowNotificationNudge('after_reflection');
   } catch (e) {
+    if (e.code === 'day_changed') {
+      // The night on screen has closed. Reload tonight; the draft carries over.
+      toast(e.message);
+      if (await loadState()) renderTodayFromState();
+      return;
+    }
     if (e.message && e.message.includes('reveal who you are')) {
       toast('Please remove personal details before saving.');
     } else {

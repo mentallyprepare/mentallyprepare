@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════
 // MENTALLY PREPARE — Service Worker
 // ═══════════════════════════════════════
-const CACHE_NAME = 'mp-20261203-voice-ecp';
+const CACHE_NAME = 'mp-20261203-late-note';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/site.webmanifest',

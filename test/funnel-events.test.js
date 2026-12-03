@@ -92,7 +92,7 @@ async function run() {
       state: { waitingInfo: {} }, tqMood: 'moon', currentMood: 'moon', selectedPrompt: null, tqData: {},
       api: async (...args) => { calls.push(args); throw Error('Save failed'); },
       confirm: () => true,
-      sessionStorage: { removeItem() {} }, toast() {}, showSafety() {},
+      sessionStorage: { removeItem() {}, setItem() {} }, toast() {}, showSafety() {},
       loadState: async () => {}, loadTonightsQuestion: async () => {}, renderTQSealed() {},
       maybeShowNotificationNudge() {}, celebrateStreak() {}, renderSealed() {}, go() {}
     });
