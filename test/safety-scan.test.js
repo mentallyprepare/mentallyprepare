@@ -30,7 +30,12 @@ const ordinaryWriting = [
   'I walked down the road alone after class.',
   'I could not stop thinking about it at 3 am.',
   'My anxiety was a 7 out of 10 today.',
-  'I explained it to my mom and she listened.'
+  'I explained it to my mom and she listened.',
+  // Platform name followed by a colon or dash in ordinary prose.
+  'I scrolled instagram: nothing helped',
+  'I deleted instagram - much better now',
+  'My x-ray came back fine.',
+  'instagram: 200 likes and still empty'
 ];
 
 for (const text of ordinaryWriting) {
@@ -47,6 +52,8 @@ const identifyingWriting = [
   ['social_or_messaging_handle', 'insta: anu_23'],
   ['social_or_messaging_handle', 'my instagram id is anu_23'],
   ['social_or_messaging_handle', 'snap: anu.k'],
+  ['social_or_messaging_handle', 'insta: @anushka'],
+  ['social_or_messaging_handle', 'ig - kavya_22'],
   ['social_or_messaging_handle', 'add me on snapchat'],
   ['social_or_messaging_handle', 'find me @anushka_k'],
   ['social_or_messaging_handle', 'instagram.com/anu_23'],
