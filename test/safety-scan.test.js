@@ -50,7 +50,10 @@ const ordinaryWriting = [
   'Music is my escape.',
   'My Instagram username is annoying to change.',
   'My insta handle is embarrassing, honestly.',
-  'My snapchat id was hacked last year'
+  'My snapchat id was hacked last year',
+  'My instagram is private.',
+  'My insta is full of reels I never watch.',
+  'My instagram is dead.'
 ];
 
 for (const text of ordinaryWriting) {
@@ -77,6 +80,8 @@ const identifyingWriting = [
   ['social_or_messaging_handle', 'kavya is my insta id'],
   ['social_or_messaging_handle', 'my instagram username is anushka'],
   ['social_or_messaging_handle', 'fb id: kavya'],
+  ['social_or_messaging_handle', 'my instagram is anushka'],
+  ['social_or_messaging_handle', 'my insta is anu_23 btw'],
   ['social_or_messaging_handle', 'instagram handle: kavya sharma'],
   ['social_or_messaging_handle', 'anushka is my username there'],
   ['social_or_messaging_handle', 'add me, insta: "anushka"'],
@@ -95,6 +100,7 @@ const identifyingWriting = [
   ['personal_identifier_keyword', 'If you want to talk, just DM me.'],
   ['personal_identifier_keyword', 'Loved this. DM me?'],
   ['personal_identifier_keyword', 'feel free to dm me'],
+  ['personal_identifier_keyword', 'Would you DM me?'],
   ['external_link', 'my blog is www.anuwrites.com'],
   ['address_or_hostel', 'I live in hostel 4, room 212'],
   ['address_or_hostel', 'come to flat no. 12'],
