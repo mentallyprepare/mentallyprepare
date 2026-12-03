@@ -3066,12 +3066,16 @@ async function sendSilentRoomPushReminders() {
   console.log(`  -> Silent Room push reminders sent: ${sent}`);
 }
 
+// Each reminder covers one day of quiet: inactive_24 the day after someone was
+// last active, inactive_48 the day after that. Past that we stop, so a person
+// who has stepped away is not reminded every day, twice, indefinitely.
 async function sendInactivePushReminders(hours, type) {
   const rows = stmts.getAllPushUsers.all();
   let sent = 0;
   for (const row of rows) {
     const prefs = parsePushPreferences(row.push_preferences);
-    if (!prefs.enabled || !prefs.streakReminder || lastActiveHours(row) < hours) continue;
+    const quiet = lastActiveHours(row);
+    if (!prefs.enabled || !prefs.streakReminder || quiet < hours || quiet >= hours + 24) continue;
     if (await sendGentlePush(row, type, PUSH_COPY[type])) sent++;
   }
   console.log(`  -> ${hours}h inactive push reminders sent: ${sent}`);
@@ -3261,10 +3265,14 @@ function scheduleNotifications() {
   });
 
   // 11:00 AM IST is 05:30 UTC
-  cron.schedule('30 5 * * *', () => {
+  cron.schedule('30 5 * * *', async () => {
     console.log('Running inactive push reminders...');
-    sendInactivePushReminders(24, 'inactive_24');
-    sendInactivePushReminders(48, 'inactive_48');
+    try {
+      await sendInactivePushReminders(24, 'inactive_24');
+      await sendInactivePushReminders(48, 'inactive_48');
+    } catch (e) {
+      console.error('Inactive push reminders failed', e && e.message);
+    }
   });
 
   // 4:00 AM IST is 22:30 UTC — daily DB backup
