@@ -95,6 +95,19 @@ async function main() {
     assert.equal((await verifyOffsiteBackup()).ok, false, 'missing entry key fails the drill');
     process.env.ENTRIES_ENCRYPTION_KEY = entryKey;
     assert.equal((await verifyOffsiteBackup()).ok, true, 'the right key passes again');
+
+    // A damaged payload is unreadable, never counted as plain text.
+    const { checkEncryptedText } = require('../scripts/verify-offsite-backup');
+    const scratch = new Database(':memory:');
+    scratch.exec('CREATE TABLE entries (id INTEGER PRIMARY KEY, text TEXT)');
+    const good = entryCrypto.encrypt('another note');
+    scratch.prepare('INSERT INTO entries (text) VALUES (?), (?)').run(good, 'an old plain note');
+    assert.deepEqual(checkEncryptedText(scratch).counts.entries, { encrypted: 1, plain: 1 });
+    for (const damaged of [good.slice(0, 20), good.replace(/:[^:]*$/, ':bad*chars')]) {
+      scratch.prepare('UPDATE entries SET text = ? WHERE id = 1').run(damaged);
+      assert.throws(() => checkEncryptedText(scratch), /Damaged encrypted text in entries\.text/);
+    }
+    scratch.close();
     assert.deepEqual(checkBackupHealth(readStatus()), []);
     assert.deepEqual(checkBackupHealth({}, Date.now()), ['offsite_upload_stale', 'restore_check_stale']);
     assert.ok(checkBackupHealth({ ...readStatus(), lastOffsiteSuccessAt: '2020-01-01T00:00:00.000Z' }).includes('offsite_upload_stale'));

@@ -21,7 +21,14 @@ function checkEncryptedText(db) {
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) continue;
     const row = { encrypted: 0, plain: 0 };
     for (const { value } of db.prepare(`SELECT ${column} AS value FROM ${table} WHERE ${column} IS NOT NULL`).iterate()) {
-      if (!isEncrypted(value)) { row.plain++; continue; }
+      // Like decryptStrict: a damaged "v1:" value (cut short, bad characters)
+      // is unreadable, not plain text. Writes always encrypt, so no real note
+      // is stored starting with "v1:" unencrypted.
+      if (!isEncrypted(value)) {
+        if (typeof value === 'string' && value.startsWith('v1:')) throw new Error(`Damaged encrypted text in ${table}.${column}`);
+        row.plain++;
+        continue;
+      }
       if (!hasKey()) throw new Error('Backup holds encrypted text but ENTRIES_ENCRYPTION_KEY is not set');
       try { decrypt(value); } catch { throw new Error(`Encrypted text in ${table}.${column} could not be decrypted with ENTRIES_ENCRYPTION_KEY`); }
       row.encrypted++;
