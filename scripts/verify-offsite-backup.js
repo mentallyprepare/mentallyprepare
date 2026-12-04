@@ -7,6 +7,30 @@ const Database = require('better-sqlite3');
 const { readStatus, writeStatus } = require('./backup-status');
 const { signedS3Request } = require('./backup');
 const { restoreBackup } = require('./restore-backup');
+const { ENCRYPTED_COLUMNS, isEncrypted, decrypt, hasKey } = require('../lib/entry-crypto');
+
+// A restore is only useful if the notes in it can be read. Decrypt every
+// encrypted value in the restored copy with ENTRIES_ENCRYPTION_KEY: a missing
+// or wrong key, or damaged rows, fail the drill instead of passing on a file
+// that opens but holds nothing anyone can read. Nothing decrypted is kept or
+// logged; only counts are returned.
+function checkEncryptedText(db) {
+  const counts = {};
+  let encrypted = 0;
+  for (const { table, column } of ENCRYPTED_COLUMNS) {
+    if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) continue;
+    const row = { encrypted: 0, plain: 0 };
+    for (const { value } of db.prepare(`SELECT ${column} AS value FROM ${table} WHERE ${column} IS NOT NULL`).iterate()) {
+      if (!isEncrypted(value)) { row.plain++; continue; }
+      if (!hasKey()) throw new Error('Backup holds encrypted text but ENTRIES_ENCRYPTION_KEY is not set');
+      try { decrypt(value); } catch { throw new Error(`Encrypted text in ${table}.${column} could not be decrypted with ENTRIES_ENCRYPTION_KEY`); }
+      row.encrypted++;
+    }
+    encrypted += row.encrypted;
+    counts[table] = row;
+  }
+  return { encrypted, counts };
+}
 
 async function verifyOffsiteBackup() {
   let dir;
@@ -33,11 +57,14 @@ async function verifyOffsiteBackup() {
     fs.writeFileSync(input, encrypted, { mode: 0o600 });
     restoreBackup(input, output);
     const db = new Database(output, { readonly: true, fileMustExist: true });
-    try { db.prepare('SELECT count(*) AS n FROM users').get(); }
-    finally { db.close(); }
+    let text;
+    try {
+      db.prepare('SELECT count(*) AS n FROM users').get();
+      text = checkEncryptedText(db);
+    } finally { db.close(); }
     writeStatus({ lastRestoreSuccessAt: new Date().toISOString(), lastRestoreFailureCode: null });
-    console.log('Encrypted offsite restore verified: SQLite integrity and users table ok');
-    return { ok: true };
+    console.log(`Encrypted offsite restore verified: SQLite integrity, users table and ${text.encrypted} encrypted notes readable`, JSON.stringify(text.counts));
+    return { ok: true, encryptedText: text };
   } catch (error) {
     writeStatus({ lastRestoreFailureCode: 'restore_verification_failed' });
     console.error('Encrypted offsite restore verification failed:', error.message);
@@ -51,4 +78,4 @@ if (require.main === module) {
   verifyOffsiteBackup().then(result => { process.exitCode = result.ok ? 0 : 1; });
 }
 
-module.exports = { verifyOffsiteBackup };
+module.exports = { verifyOffsiteBackup, checkEncryptedText };
