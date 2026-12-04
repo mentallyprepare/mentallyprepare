@@ -24,9 +24,31 @@ Anonymous 21-day journaling webapp for college students, built with Node.js, Exp
 4. Run `npm start`
 5. Open `http://localhost:8080`
 
+## Admin access
+Every operator signs in at `/admin` with their own email and password. There is no shared admin password.
+
+| Role | Can do |
+|---|---|
+| `admin` | Everything, including exports, removing users, matching, campaigns and broadcasts |
+| `moderator` | Reports, Silent Room and Rooms moderation |
+| `support` | Look up members, create verification links, read reports |
+
+The route-by-role list is `ROUTE_ROLES` in `lib/admin-auth.js`; unlisted routes are admin-only. Every admin write is recorded in the `admin_audit` table.
+
+Manage accounts from a shell attached to the database (passwords are read from `ADMIN_USER_PASSWORD`, never from the command line):
+
+```
+node scripts/admin-users.js list
+ADMIN_USER_PASSWORD='…' node scripts/admin-users.js add person@example.com moderator
+node scripts/admin-users.js role person@example.com support
+ADMIN_USER_PASSWORD='…' node scripts/admin-users.js password person@example.com
+node scripts/admin-users.js deactivate person@example.com
+node scripts/admin-users.js audit 50
+```
+
 ## Railway deployment
 - Deploys via `railway.toml` → Dockerfile (Node 20-slim + native deps)
-- Set `SESSION_SECRET`, `ADMIN_PASSWORD`, Firebase vars, optional SMTP/payment keys
+- Set `SESSION_SECRET`, `ENTRIES_ENCRYPTION_KEY`, Firebase vars, optional SMTP/payment keys
 - Mount a persistent volume at `/data/db` and keep `DATA_DIR=/data/db`
 - Do not set `PORT` — Railway injects it automatically
 - Verify after deploy: `/api/ready`, `/api/health`
