@@ -2658,7 +2658,7 @@ async function toggleQuietNight() {
   const nextQuiet = !state.quietTonight;
   button.disabled = true;
   try {
-    await api('POST', '/quiet-night', { action: nextQuiet ? 'take' : 'undo' });
+    await api('POST', '/quiet-night', { action: nextQuiet ? 'take' : 'undo', day: journalDay || undefined });
     state.quietTonight = nextQuiet;
     button.setAttribute('aria-pressed', nextQuiet ? 'true' : 'false');
     button.textContent = nextQuiet ? 'Undo night off' : 'Take tonight off';
@@ -2668,6 +2668,8 @@ async function toggleQuietNight() {
       : 'Your match will only see that you are taking tonight off. No reason needed.';
   } catch (e) {
     toast(e.message || 'Could not save your choice. Please try again.');
+    // The night on screen has closed: show tonight, with its own choice.
+    if (e.code === 'day_changed' && await loadState()) renderTodayFromState();
   } finally {
     button.disabled = false;
   }

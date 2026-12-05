@@ -855,6 +855,17 @@ function registerAppRoutes(app, deps) {
       if (day > 21) return res.status(400).json({ error: 'Journey complete' });
       const action = req.body && req.body.action;
       if (action !== 'take' && action !== 'undo') return res.status(400).json({ error: 'Invalid night choice' });
+      // The choice is for the night on the writer's screen. A page left open
+      // past midnight would otherwise take (or undo) the new night instead,
+      // and their match would be told they are away on a night they never chose.
+      const requested = req.body.day;
+      if (requested !== undefined && requested !== null) {
+        const asked = Number(requested);
+        if (!Number.isInteger(asked) || asked < 1) return res.status(400).json({ error: 'Invalid day' });
+        if (asked !== day) {
+          return res.status(409).json({ error: 'That night has closed. Tonight is a new night.', code: 'day_changed', day });
+        }
+      }
       if (action === 'take' && stmts.getEntry.get(userId, match.id, day)) {
         return res.status(409).json({ error: 'You already sealed a note tonight.' });
       }
