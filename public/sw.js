@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════
 // MENTALLY PREPARE — Service Worker
 // ═══════════════════════════════════════
-const CACHE_NAME = 'mp-20261203-push-repair';
+const CACHE_NAME = 'mp-20261205-no-gender';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/site.webmanifest',

@@ -8,6 +8,7 @@ const Database = require('better-sqlite3');
 const { decryptBackup, readKey } = require('../scripts/backup-crypto');
 const { restoreBackup } = require('../scripts/restore-backup');
 const { checkBackupHealth } = require('../scripts/check-backup-health');
+const entryCrypto = require('../lib/entry-crypto');
 
 async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mp-backup-test-'));
@@ -16,6 +17,11 @@ async function main() {
     const sourcePath = path.join(dir, 'source.db');
     const source = new Database(sourcePath);
     source.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO users VALUES (1, \'private-test-marker\')');
+    // A journal note encrypted with the entry key, as production stores it.
+    const entryKey = crypto.randomBytes(32).toString('base64');
+    process.env.ENTRIES_ENCRYPTION_KEY = entryKey;
+    source.exec('CREATE TABLE entries (id INTEGER PRIMARY KEY, text TEXT)');
+    source.prepare('INSERT INTO entries (text) VALUES (?)').run(entryCrypto.encrypt('a private note'));
     source.close();
     process.env.DB_PATH = sourcePath;
     process.env.BACKUP_DIR = path.join(dir, 'backups');
@@ -76,8 +82,32 @@ async function main() {
       return { ok: true, headers: new Map([['content-length', String(uploaded.length)]]), arrayBuffer: async () => uploaded };
     };
     const { verifyOffsiteBackup } = require('../scripts/verify-offsite-backup');
-    assert.equal((await verifyOffsiteBackup()).ok, true);
+    const verified = await verifyOffsiteBackup();
+    assert.equal(verified.ok, true);
+    assert.deepEqual(verified.encryptedText.counts.entries, { encrypted: 1, plain: 0 }, 'the restored note was decrypted');
     assert.ok(readStatus().lastRestoreSuccessAt);
+
+    // A restore whose notes cannot be read is a failed restore.
+    process.env.ENTRIES_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
+    assert.equal((await verifyOffsiteBackup()).ok, false, 'wrong entry key fails the drill');
+    assert.deepEqual(checkBackupHealth(readStatus()), ['last_restore_check_failed']);
+    delete process.env.ENTRIES_ENCRYPTION_KEY;
+    assert.equal((await verifyOffsiteBackup()).ok, false, 'missing entry key fails the drill');
+    process.env.ENTRIES_ENCRYPTION_KEY = entryKey;
+    assert.equal((await verifyOffsiteBackup()).ok, true, 'the right key passes again');
+
+    // A damaged payload is unreadable, never counted as plain text.
+    const { checkEncryptedText } = require('../scripts/verify-offsite-backup');
+    const scratch = new Database(':memory:');
+    scratch.exec('CREATE TABLE entries (id INTEGER PRIMARY KEY, text TEXT)');
+    const good = entryCrypto.encrypt('another note');
+    scratch.prepare('INSERT INTO entries (text) VALUES (?), (?)').run(good, 'an old plain note');
+    assert.deepEqual(checkEncryptedText(scratch).counts.entries, { encrypted: 1, plain: 1 });
+    for (const damaged of [good.slice(0, 20), good.replace(/:[^:]*$/, ':bad*chars')]) {
+      scratch.prepare('UPDATE entries SET text = ? WHERE id = 1').run(damaged);
+      assert.throws(() => checkEncryptedText(scratch), /Damaged encrypted text in entries\.text/);
+    }
+    scratch.close();
     assert.deepEqual(checkBackupHealth(readStatus()), []);
     assert.deepEqual(checkBackupHealth({}, Date.now()), ['offsite_upload_stale', 'restore_check_stale']);
     assert.ok(checkBackupHealth({ ...readStatus(), lastOffsiteSuccessAt: '2020-01-01T00:00:00.000Z' }).includes('offsite_upload_stale'));

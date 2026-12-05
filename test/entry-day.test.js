@@ -133,5 +133,27 @@ function at(day, minutesPastMidnight) {
     assert.strictEqual(stored, me.body.match.currentPrompt);
   });
 
+  await check('a night off chosen on last night\'s page does not mark the new night', async () => {
+    const matchId = freshMatch(at(5, 30));
+    const mira = await login('day-a@test.example');
+    const quiet = (day) => db.prepare('SELECT 1 FROM quiet_nights WHERE user_id = ? AND match_id = ? AND day = ?').get(a, matchId, day);
+    const stale = await call(mira, 'POST', '/api/quiet-night', { action: 'take', day: 4 });
+    assert.strictEqual(stale.status, 409, JSON.stringify(stale.body));
+    assert.strictEqual(stale.body.code, 'day_changed');
+    assert.strictEqual(stale.body.day, 5);
+    assert.ok(!quiet(5), 'the new night is not marked as a night off');
+
+    const tonight = await call(mira, 'POST', '/api/quiet-night', { action: 'take', day: 5 });
+    assert.strictEqual(tonight.status, 200, JSON.stringify(tonight.body));
+    assert.ok(quiet(5));
+    // Undo from last night's page does not clear tonight's choice either.
+    assert.strictEqual((await call(mira, 'POST', '/api/quiet-night', { action: 'undo', day: 4 })).status, 409);
+    assert.ok(quiet(5), 'tonight\'s night off is kept');
+    // Older clients that send no day keep working.
+    assert.strictEqual((await call(mira, 'POST', '/api/quiet-night', { action: 'undo' })).status, 200);
+    assert.ok(!quiet(5));
+    assert.strictEqual((await call(mira, 'POST', '/api/quiet-night', { action: 'take', day: 'x' })).status, 400);
+  });
+
   finish();
 })().catch((e) => { console.error(e); process.exit(1); });
