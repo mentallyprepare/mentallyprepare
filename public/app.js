@@ -1564,8 +1564,6 @@ function continueFromSignupBasics() {
 function continueFromPreferences() {
   document.querySelectorAll('.signup-step-error').forEach(el => el.remove());
   let ok = true;
-  if (!prefGender) { showStepError('#gender-grid', 'Please choose your gender.'); ok = false; }
-  if (!prefMatchGender) { showStepError('#match-gender-grid', 'Please choose who you feel comfortable matching with.'); ok = false; }
   if (!prefMatchYear) { showStepError('#match-year-grid', 'Please choose your partner year preference.'); ok = false; }
   if (ok) go('s-ob5');
 }
@@ -1586,8 +1584,6 @@ async function register() {
   if (!email) { fieldError('inp-email', 'Please enter your email.'); ok = false; }
   else if (!validEmail(email)) { fieldError('inp-email', 'Please enter a valid email.'); ok = false; }
   if (!password || password.length < 8) { fieldError('inp-password', 'Password must be at least 8 characters.'); ok = false; }
-  if (!prefGender) { showStepError('#gender-grid', 'Please choose your gender.'); ok = false; }
-  if (!prefMatchGender) { showStepError('#match-gender-grid', 'Please choose who you feel comfortable matching with.'); ok = false; }
   if (!prefMatchYear) { showStepError('#match-year-grid', 'Please choose your partner year preference.'); ok = false; }
 
   const ageChecked = document.getElementById('ageCheckbox').checked;
@@ -1600,7 +1596,7 @@ async function register() {
     setAuthStatus('register-status', 'Creating your private room...', 'loading');
     setButtonLoading('registerSubmitBtn', true, 'Creating account...');
     const timezone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
-    const result = await api('POST', '/register', { name, email, password, college, year, gender: prefGender, matchGenderPref: prefMatchGender, matchYearPref: prefMatchYear, consentGiven, ageConfirmed: ageChecked, timezone });
+    const result = await api('POST', '/register', { name, email, password, college, year, matchYearPref: prefMatchYear, consentGiven, ageConfirmed: ageChecked, timezone });
     if (window.mpGaTrack) window.mpGaTrack('sign_up');
     await loadState();
     // Make sure app area is visible
@@ -1734,21 +1730,13 @@ function togglePerm(el) {
 // ═══════════════════════════════════════
 // PREFERENCES
 // ═══════════════════════════════════════
-let prefGender = '';
-let prefMatchGender = '';
 let prefMatchYear = '';
 
 function pickPref(el, gridId, type) {
   document.getElementById(gridId).querySelectorAll('.pref-btn').forEach(b => b.classList.remove('on'));
   el.classList.add('on');
   const val = el.textContent.trim().toLowerCase().replace(/ /g, '_');
-  if (type === 'gender') prefGender = val;
-  else if (type === 'matchGender') {
-    if (val === 'anyone') prefMatchGender = 'any';
-    else if (val === 'same_gender') prefMatchGender = prefGender;
-    else prefMatchGender = val;
-  }
-  else if (type === 'matchYear') {
+  if (type === 'matchYear') {
     if (val === 'any_year') prefMatchYear = 'any';
     else if (val === 'same_year') {
       const yearEl = document.querySelector('.year-btn.on');
