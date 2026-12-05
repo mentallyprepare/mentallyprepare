@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════
 // MENTALLY PREPARE — Service Worker
 // ═══════════════════════════════════════
-const CACHE_NAME = 'mp-20261205-quiet-night';
+const CACHE_NAME = 'mp-20261205-no-gender';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/site.webmanifest',

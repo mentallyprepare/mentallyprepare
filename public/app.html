@@ -54,7 +54,7 @@
 <link rel="preconnect" href="https://www.gstatic.com"/>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'"/>
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700;800&display=swap"/></noscript>
-<link rel="stylesheet" href="/app.css?v=20261205-quiet-night"/>
+<link rel="stylesheet" href="/app.css?v=20261205-no-gender"/>
 <link rel="stylesheet" href="/refine.css"/>
 <link rel="stylesheet" href="/brand-buttons.css?v=20261011"/>
 <script>
@@ -601,24 +601,6 @@ html.mp-app-route #app-area{display:block}
   <div class="slide">
     <div class="slide-visual" style="padding:24px 0 16px;flex-direction:column;gap:16px;align-items:flex-start;">
       <div class="input-block">
-        <label class="input-label">I identify as</label>
-        <div class="pref-grid" id="gender-grid">
-          <button class="pref-btn" onclick="pickPref(this,'gender-grid','gender')">Female</button>
-          <button class="pref-btn" onclick="pickPref(this,'gender-grid','gender')">Male</button>
-          <button class="pref-btn" onclick="pickPref(this,'gender-grid','gender')">Non-binary</button>
-          <button class="pref-btn" onclick="pickPref(this,'gender-grid','gender')">Prefer not to say</button>
-        </div>
-      </div>
-      <div class="input-block">
-        <label class="input-label">Match me with</label>
-        <div class="pref-grid" id="match-gender-grid">
-          <button class="pref-btn" onclick="pickPref(this,'match-gender-grid','matchGender')">Anyone</button>
-          <button class="pref-btn" onclick="pickPref(this,'match-gender-grid','matchGender')">Same gender</button>
-          <button class="pref-btn" onclick="pickPref(this,'match-gender-grid','matchGender')">Female</button>
-          <button class="pref-btn" onclick="pickPref(this,'match-gender-grid','matchGender')">Male</button>
-        </div>
-      </div>
-      <div class="input-block">
         <label class="input-label">Preferred partner year</label>
         <div class="pref-grid" id="match-year-grid">
           <button class="pref-btn pref-btn-wide" onclick="pickPref(this,'match-year-grid','matchYear')">Any year</button>
@@ -628,13 +610,13 @@ html.mp-app-route #app-area{display:block}
       </div>
       <div style="padding:12px 14px;background:rgba(123,94,167,.05);border:1px solid rgba(123,94,167,.1);border-radius:14px;width:100%;">
         <div style="font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--purple-l);opacity:.7;margin-bottom:6px;">💡 Note</div>
-        <div style="font-family:'Lora',serif;font-style:italic;font-size:11.5px;color:var(--ink-m);line-height:1.7;">Preferences are soft filters — we'll prioritize your preferences, but if no exact match exists, we'll find the closest fit.</div>
+        <div style="font-family:'Lora',serif;font-style:italic;font-size:11.5px;color:var(--ink-m);line-height:1.7;">This is a soft preference: if no one in that year is free, we'll find the closest fit.</div>
       </div>
     </div>
     <div class="slide-text">
       <div class="eyebrow">Your preferences</div>
-      <h2 class="slide-h">Who feels<br/><em>safe to you?</em></h2>
-      <p class="slide-p">Your partner will be anonymous until Day 21. These preferences help us find someone you'll feel comfortable writing to.</p>
+      <h2 class="slide-h">Who would you<br/><em>like to write with?</em></h2>
+      <p class="slide-p">Your partner stays anonymous until Day 21. Tell us which year feels right and we'll look there first.</p>
     </div>
     <div class="nav-row"><button class="btn-back" onclick="go('s-ob4')">←</button><button class="btn btn-next" onclick="continueFromPreferences()">Next →</button></div>
   </div>
@@ -886,6 +868,6 @@ html.mp-app-route #app-area{display:block}
 </footer>
 
 <script src="/public-analytics.js?v=20261124-onboarding-fresh" defer></script>
-<script src="/app.js?v=20261205-quiet-night" defer></script>
+<script src="/app.js?v=20261205-no-gender" defer></script>
 </body>
 </html>

@@ -12,8 +12,11 @@ function authTokens(userId, authVersion = 0) {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const YEARS = new Set(['1st', '2nd', '3rd', '4th', '5th', '5th+']);
-const GENDERS = new Set(['female', 'male', 'non-binary', 'prefer_not_to_say']);
-const MATCH_GENDERS = new Set(['any', 'female', 'male', 'non-binary', 'prefer_not_to_say']);
+// Sign-up no longer asks for gender or a gender preference. New accounts are
+// stored as 'prefer_not_to_say' / 'any', even if an older cached page still
+// sends values. Accounts that chose a preference before keep it in matching.
+const NEW_ACCOUNT_GENDER = 'prefer_not_to_say';
+const NEW_ACCOUNT_MATCH_GENDER = 'any';
 const MATCH_YEARS = new Set(['any', '1st', '2nd', '3rd', '4th', '5th', '5th+', 'nearby', '+-1_year', '±1_year']);
 const CONSENT_POLICY_VERSION = '2026-05-24-18-plus';
 const GOOGLE_PROVIDER = 'google';
@@ -75,8 +78,8 @@ function validateRegistration(body) {
     email: clean(body.email).toLowerCase(),
     password: String(body.password || ''),
     year: clean(body.year),
-    gender: clean(body.gender).toLowerCase(),
-    matchGenderPref: clean(body.matchGenderPref).toLowerCase(),
+    gender: NEW_ACCOUNT_GENDER,
+    matchGenderPref: NEW_ACCOUNT_MATCH_GENDER,
     matchYearPref: normalizeMatchYear(body.matchYearPref),
     consentGiven: body.consentGiven === true,
     ageConfirmed: body.ageConfirmed === true
@@ -89,8 +92,6 @@ function validateRegistration(body) {
   if (!values.email) errors.email = 'Please enter your email.';
   else if (!EMAIL_RE.test(values.email)) errors.email = 'Please enter a valid email.';
   if (values.password.length < 8) errors.password = 'Password must be at least 8 characters.';
-  if (!values.gender || !GENDERS.has(values.gender)) errors.gender = 'Please choose your gender.';
-  if (!values.matchGenderPref || !MATCH_GENDERS.has(values.matchGenderPref)) errors.matchGenderPref = 'Please choose who you feel comfortable matching with.';
   if (!values.matchYearPref || !MATCH_YEARS.has(values.matchYearPref)) errors.matchYearPref = 'Please choose your partner year preference.';
   if (!values.ageConfirmed) errors.ageConfirmed = 'You must confirm you are 18 or older to use Mentally Prepare.';
   if (!values.consentGiven) errors.consentGiven = 'Please accept the consent before continuing.';
