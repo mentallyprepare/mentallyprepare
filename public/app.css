@@ -2087,3 +2087,16 @@ body[data-mp-mode="writing"] .star{animation:none;opacity:var(--a2,.4)}
 @media (prefers-reduced-motion: reduce) {
   #guest-scan-confirm.needs-confirm { animation: none; }
 }
+
+/* Phones: leave room under the last button on every app screen so the floating
+   "Cookie choices" and "I need urgent help" buttons never sit on top of the
+   scan or signup buttons once the page is scrolled to the end. */
+@media (max-width:760px){
+  #app-area .screen.active{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+  /* Scan intro: bring "Start the quiet scan" above the fold on phones. */
+  #s-scan-intro > div{justify-content:flex-start!important;padding-top:24px!important}
+  #s-scan-intro .moon-base{width:56px!important;height:56px!important;margin-bottom:18px!important}
+  #s-scan-intro h2{font-size:28px!important;margin-bottom:12px!important}
+  #s-scan-intro h2 + p{margin-bottom:18px!important;line-height:1.65!important}
+  #s-scan-intro h2 + p + div{margin-bottom:20px!important}
+}
