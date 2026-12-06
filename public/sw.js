@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════
 // MENTALLY PREPARE — Service Worker
 // ═══════════════════════════════════════
-const CACHE_NAME = 'mp-20261205-no-gender';
+const CACHE_NAME = 'mp-20261206-silent-limit';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/site.webmanifest',
