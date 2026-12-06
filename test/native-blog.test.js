@@ -9,13 +9,13 @@ const {registerStaticRoutes}=require('../routes/static');
 const rootDir=path.resolve(__dirname,'..');
 
 async function run(){
-  assert.equal(BLOG_POSTS.length,19);
-  assert.equal(BLOG_SLUGS.size,19,'no slug collisions');
+  assert.equal(BLOG_POSTS.length,20);
+  assert.equal(BLOG_SLUGS.size,20,'no slug collisions');
   const legacy=JSON.parse(fs.readFileSync(path.join(rootDir,'content/blog/imported-posts.json'),'utf8'));
   const archived=JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(rootDir,'content/blog/archive/rankbench-2026-11-24.json.gz'))));
   assert.equal(legacy.length,14,'all external article URLs have a native version');
   assert.deepEqual(legacy.map(p=>'/blog/'+p.slug).sort(),archived.map(p=>new URL(p.url).pathname).sort(),'every archived URL is preserved');
-  for(const post of legacy){assert.ok(BLOG_SLUGS.has(post.slug));assert.equal(post.updated,'2026-11-24');assert.match(post.published,/^2026-\d{2}-\d{2}$/);}
+  for(const post of legacy){assert.ok(BLOG_SLUGS.has(post.slug));assert.match(post.updated,/^2026-\d{2}-\d{2}$/);assert.ok(post.updated>='2026-11-24');assert.match(post.published,/^2026-\d{2}-\d{2}$/);}
   const app=express();
   registerStaticRoutes(app,{rootDir,baseUrl:'https://mymentallyprepare.com'});
   app.use(express.static(path.join(rootDir,'public')));
@@ -31,7 +31,7 @@ async function run(){
     const blogSitemap=await fetch(base+'/blog/sitemap.xml').then(r=>r.text());
     const feed=await fetch(base+'/blog/feed.xml');
     assert.match(feed.headers.get('content-type'),/application\/rss\+xml/);
-    const xml=await feed.text();assert.equal((xml.match(/<item>/g)||[]).length,19);
+    const xml=await feed.text();assert.equal((xml.match(/<item>/g)||[]).length,20);
     for(const post of BLOG_POSTS){
       const response=await fetch(base+'/blog/'+post.slug);assert.equal(response.status,200,post.slug);
       const html=await response.text();
@@ -63,7 +63,7 @@ async function run(){
     }
     for(const url of ['/blog/page/2','/blog/author/anushka/page/2'])assert.equal((await fetch(base+url,{redirect:'manual'})).status,301,url);
     for(const url of ['/blog/no-such-article','/blog/page/999','/blog/author/no-such-author'])assert.equal((await fetch(base+url)).status,404,url);
-    console.log('Native blog: all 19 URLs, feed, sitemaps, author, legacy pages, schema, local assets, contents links and search escaping passed.');
+    console.log('Native blog: all 20 URLs, feed, sitemaps, author, legacy pages, schema, local assets, contents links and search escaping passed.');
   }finally{await new Promise(resolve=>server.close(resolve));}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

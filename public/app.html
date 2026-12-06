@@ -419,6 +419,9 @@ html.mp-app-route #app-area{display:block}
       <div class="eyebrow">Start tonight</div>
       <h2 class="auth-title">Create an account to begin your 21-night journey</h2>
       <p class="auth-copy">Create a private account to save your result and begin your 21-day journey.</p>
+      <button class="btn google-auth-btn" id="signupGoogleBtn" onclick="googleLogin('signup')" type="button"><span class="google-mark">G</span><span>Continue with Google</span></button>
+      <button class="btn-ghost auth-secondary-btn" onclick="go('s-ob4')" type="button">Sign up with email</button>
+      <p class="auth-trust">Free. Your journal stays private. You choose what to reveal on Day 21.</p>
       <div class="journey-preview" aria-label="Journey preview">
         <div class="journey-step"><span>1</span><strong>Take Scan</strong></div>
         <div class="journey-step"><span>2</span><strong>Create Account</strong></div>
@@ -426,9 +429,6 @@ html.mp-app-route #app-area{display:block}
         <div class="journey-step"><span>4</span><strong>Write Daily</strong></div>
         <div class="journey-step"><span>5</span><strong>Reveal on Day 21</strong></div>
       </div>
-      <button class="btn google-auth-btn" id="signupGoogleBtn" onclick="googleLogin('signup')" type="button"><span class="google-mark">G</span><span>Continue with Google</span></button>
-      <button class="btn-ghost auth-secondary-btn" onclick="go('s-ob4')" type="button">Email signup</button>
-      <p class="auth-trust">Your journal stays private. You choose what to reveal on Day 21.</p>
       <div class="auth-status" id="signup-status" role="status" aria-live="polite"></div>
     </div>
   </div>
@@ -652,7 +652,7 @@ html.mp-app-route #app-area{display:block}
     </label>
     <div class="nav-row">
       <button class="btn-back" onclick="go('s-ob4b')">←</button>
-      <button class="btn btn-next" id="registerSubmitBtn" onclick="register()" style="background:linear-gradient(135deg,var(--gold),var(--rose-d));">Begin the scan</button>
+      <button class="btn btn-next" id="registerSubmitBtn" onclick="register()" style="background:linear-gradient(135deg,var(--gold),var(--rose-d));">Create my account</button>
     </div>
     <div class="auth-status" id="register-status" role="status" aria-live="polite"></div>
   </div>
