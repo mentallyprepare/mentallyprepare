@@ -1619,13 +1619,13 @@ async function register() {
       routeToScreen();
       return;
     }
-    if (showRegisterFieldErrors(e.fields)) {
-      setAuthStatus('register-status', '', '');
-      return;
-    }
     if (e.status === 409) {
       setAuthStatus('register-status', 'An account with this email already exists.', 'error');
       showLoginForExistingEmail();
+      return;
+    }
+    if (showRegisterFieldErrors(e.fields)) {
+      setAuthStatus('register-status', '', '');
       return;
     }
     setAuthStatus('register-status', e.message || 'Signup failed. Please try again.', 'error');
