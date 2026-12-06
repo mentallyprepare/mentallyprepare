@@ -418,7 +418,13 @@
           "label": "Try the 3-minute scan",
           "href": "/app",
           "id": "late-night-topics-scan"
-        }
+        },
+        "links": [
+          {
+            "label": "Compare pen pal websites and anonymous writing options",
+            "href": "/blog/best-pen-pal-websites-for-deep-connection-in-2026"
+          }
+        ]
       }
     ],
     "prompts": [
@@ -731,7 +737,7 @@
               "Mentally Prepare",
               "One written note a night for 21 nights",
               "Matched with one person after a three-minute scan",
-              "Nothing that identifies you. Names stay hidden unless you both choose to reveal on Day 21",
+              "Your name and contact details are hidden from your match by default. Both can choose to reveal names on Day 21.",
               "Free during early access. Adults 18+ only",
               "You want a private, time-limited writing exchange"
             ]
@@ -743,6 +749,12 @@
         "paragraphs": [
           "Start with the pace you can keep. Open-ended pen pals suit people who enjoy long correspondence and do not mind a friendship fading slowly. A defined period, such as 21 nights, suits people who want a clear start and finish, or who are writing mostly to reflect.",
           "Then decide how much of yourself you want visible. Profile-and-search sites let you choose who you write to, but others can also find and message you. Matched or random formats remove the browsing, which some people find calmer and others find too limiting."
+        ],
+        "links": [
+          {
+            "label": "Try 50 deep late-night conversation topics",
+            "href": "/blog/deep-late-night-conversation-topics-for-real-connection"
+          }
         ]
       },
       {
