@@ -51,6 +51,7 @@ const IST_DAY_START = "datetime('now', '+5 hours', '+30 minutes', 'start of day'
   await check('the app reads the server count, not the UTC date', async () => {
     const js = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
     assert.ok(js.includes('mineData.today_count'));
+    assert.ok(js.includes("e.status === 429 && e.code === 'rate_limit'"), 'only the daily quota locks the button');
     assert.ok(!/toISOString\(\)\.slice\(0, 10\);\s*silentPostsToday/.test(js));
   });
 

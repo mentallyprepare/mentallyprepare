@@ -5189,7 +5189,9 @@ async function submitSilentLine() {
       showSilentFeed();
     }, 3500);
   } catch (e) {
-    if (e.status === 429) {
+    // Only the daily quota locks the button. A 429 from the per-minute
+    // request limiter is temporary, so it falls through and stays retryable.
+    if (e.status === 429 && e.code === 'rate_limit') {
       btn.textContent = 'Come back tomorrow';
       toast(e.message);
       return;
