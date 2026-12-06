@@ -11,7 +11,9 @@ function authTokens(userId, authVersion = 0) {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const YEARS = new Set(['1st', '2nd', '3rd', '4th', '5th', '5th+']);
+// 'N/A' is offered on the signup form (and accepted by profile edits), so it
+// must be accepted here too, or email signup fails with "Please choose your year."
+const YEARS = new Set(['1st', '2nd', '3rd', '4th', '5th', '5th+', 'N/A']);
 // Sign-up no longer asks for gender or a gender preference. New accounts are
 // stored as 'prefer_not_to_say' / 'any', even if an older cached page still
 // sends values. Accounts that chose a preference before keep it in matching.
@@ -62,6 +64,8 @@ function escapeHtml(value) {
 function normalizeMatchYear(value) {
   const raw = clean(value);
   if (raw === '±1_year' || raw === '+-1_year') return 'nearby';
+  // "Same year" with year N/A has no year to match on, so treat it as any year.
+  if (raw === 'N/A') return 'any';
   return raw || '';
 }
 

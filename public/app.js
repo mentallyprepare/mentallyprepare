@@ -25,6 +25,7 @@ async function api(method, path, body, options) {
     const error = new Error(data.error || 'Something did not save. Try once more.');
     error.status = res.status;
     error.code = data.code || null;
+    error.fields = data.errors && typeof data.errors === 'object' ? data.errors : null;
     error.safety = data.safety || null;
     error.reauthRequired = data.reauthRequired === true;
     if (error.reauthRequired && state && state.user) {
@@ -858,6 +859,11 @@ function go(id) {
   if (id !== 's-waiting' && id !== 's-journal') clearInterval(matchPollTimer);
   el.classList.add('active','entering');
   if ((id === 's-signup' || id.startsWith('s-ob')) && window.mpGaTrack) window.mpGaTrack('signup_started');
+  if (id === 's-ob5') {
+    const guestAge = document.getElementById('guest-scan-age');
+    const age = document.getElementById('ageCheckbox');
+    if (guestAge && guestAge.checked && age && !age.checked) age.checked = true;
+  }
   syncAetherBackground(el);
   const authTarget = id === 's-login' ? 's-login' :
     (id === 's-signup' || id.startsWith('s-ob')) ? 's-signup' : '';
@@ -1602,7 +1608,7 @@ async function register() {
     // Make sure app area is visible
     showAppShell();
     toast(result.message || 'Account created. You can continue now.', 3600);
-    setAuthStatus('register-status', 'Account created. Starting your scan...', 'success');
+    setAuthStatus('register-status', 'Account created. Opening your result...', 'success');
     routeToScreen();
   } catch (e) {
     await loadState().catch(() => {});
@@ -1613,11 +1619,50 @@ async function register() {
       routeToScreen();
       return;
     }
+    if (e.status === 409) {
+      setAuthStatus('register-status', 'An account with this email already exists.', 'error');
+      showLoginForExistingEmail();
+      return;
+    }
+    if (showRegisterFieldErrors(e.fields)) {
+      setAuthStatus('register-status', '', '');
+      return;
+    }
     setAuthStatus('register-status', e.message || 'Signup failed. Please try again.', 'error');
     toast(e.message);
   } finally {
     setButtonLoading('registerSubmitBtn', false);
   }
+}
+
+// The server can reject a field that lives on an earlier signup screen. Show the
+// error next to that field instead of leaving people stuck on the last screen.
+function showRegisterFieldErrors(fields) {
+  if (!fields) return false;
+  const basics = { name: 'inp-name', college: 'inp-college', email: 'inp-email', password: 'inp-password' };
+  const onBasics = Object.keys(fields).some(key => basics[key] || key === 'year');
+  if (onBasics) {
+    go('s-ob4');
+    clearSignupErrors();
+    Object.keys(basics).forEach(key => { if (fields[key]) fieldError(basics[key], fields[key]); });
+    if (fields.year) showStepError('.year-row', fields.year);
+    toast(fields.name || fields.college || fields.year || fields.email || fields.password);
+    return true;
+  }
+  if (fields.matchYearPref) {
+    go('s-ob4b');
+    showStepError('#match-year-grid', fields.matchYearPref);
+    return true;
+  }
+  return false;
+}
+
+function showLoginForExistingEmail() {
+  const email = document.getElementById('inp-email');
+  const loginEmail = document.getElementById('login-email');
+  if (email && loginEmail) loginEmail.value = email.value.trim();
+  openAuthScreen('s-login');
+  setAuthStatus('login-status', 'You already have an account with this email. Log in, or reset your password.', 'error');
 }
 
 async function login() {
@@ -1741,6 +1786,7 @@ function pickPref(el, gridId, type) {
     else if (val === 'same_year') {
       const yearEl = document.querySelector('.year-btn.on');
       prefMatchYear = yearEl ? yearEl.textContent.trim() : (state && state.user ? state.user.year : 'any');
+      if (prefMatchYear === 'N/A') prefMatchYear = 'any';
     }
     else if (val.includes('±') || val.includes('1')) prefMatchYear = '±1_year';
     else prefMatchYear = val;
@@ -1876,9 +1922,9 @@ function renderScan() {
   const labels = ['','Strongly disagree','Disagree','Slightly disagree','Neutral','Slightly agree','Agree','Strongly agree'];
 
   const inputHTML = `<div class="slider-wrap" style="margin-bottom:24px;">
-    <input type="range" class="scan-slider" min="1" max="7" value="${sliderVal}" oninput="pickScanSlider(this.value)" style="-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--purple),var(--rose));outline:none;cursor:pointer"/>
+    <input type="range" class="scan-slider" min="1" max="7" value="${sliderVal}" oninput="pickScanSlider(this.value)" onchange="pickScanSlider(this.value)" onclick="pickScanSlider(this.value)" style="-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--purple),var(--rose));outline:none;cursor:pointer"/>
     <div class="scale-labels" style="display:flex;justify-content:space-between;font-size:9px;color:var(--ink-s);margin-top:8px;padding:0 2px"><span>Not at all like me</span><span>Very much like me</span></div>
-    <div style="text-align:center;margin-top:12px;font-family:'Playfair Display',serif;font-size:14px;color:${val !== null ? 'var(--rose-l)' : 'var(--ink-s)'};transition:color .2s" id="slider-label">${val !== null ? labels[val] : 'Slide to respond'}</div>
+    <div style="text-align:center;margin-top:12px;font-family:'Playfair Display',serif;font-size:14px;color:${val !== null ? 'var(--rose-l)' : 'var(--ink-s)'};transition:color .2s" id="slider-label">${val !== null ? labels[val] : 'Slide or tap the dot to answer'}</div>
   </div>`;
 
   const isLast = scanIndex === questions.length - 1;
