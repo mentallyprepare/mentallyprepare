@@ -277,7 +277,7 @@
     "description": "50 deep late-night conversation topics for friends, roommates and partners, grouped by mood, with ways to start gently and let anyone pass on a question.",
     "lead": "It is past midnight, the hostel corridor has gone quiet, and the conversation has finally moved past assignments and what to order. You want to talk about something real without making it feel like an interview. Here are 50 late-night conversation topics, grouped from light to deep, and a few ways to make sure both of you actually want to go there.",
     "published": "2026-11-08",
-    "updated": "2026-12-03",
+    "updated": "2026-12-06",
     "author": "anushka",
     "sections": [
       {
@@ -335,6 +335,16 @@
           "What is something you wish your friends asked you about more often?",
           "When do you feel lonely even with people around?",
           "What did you learn about friendship from the people you grew up with?"
+        ],
+        "links": [
+          {
+            "label": "Why you can feel lonely even when you are around people",
+            "href": "/blog/lonely-even-around-people"
+          },
+          {
+            "label": "More deep conversation questions, and how to follow up",
+            "href": "/blog/deep-conversation-questions-for-real-connection-in-2026"
+          }
         ]
       },
       {
@@ -351,6 +361,12 @@
           "Who in your family are you most similar to, and in what way?",
           "What is something about where you grew up that people from elsewhere would not understand?",
           "What do you want to keep from home, and what would you like to do differently?"
+        ],
+        "links": [
+          {
+            "label": "Homesick in college? Why it happens and what helps",
+            "href": "/blog/homesick-in-college"
+          }
         ]
       },
       {
@@ -395,7 +411,8 @@
       {
         "title": "Keep the conversation going after tonight",
         "paragraphs": [
-          "Some of the best late-night conversations happen with someone who does not already know your whole story. Mentally Prepare is a 21-night writing exchange: you answer one prompt each night and read a note from one anonymous partner, when a match is available. It starts with a three-minute scan about how you tend to open up, and you see your result before you sign up."
+          "Some of the best late-night conversations happen with someone who does not already know your whole story. Mentally Prepare is a 21-night writing exchange for adults 18+: you answer one prompt each night and read a note from one anonymous pen pal, once a match is available. It starts with a three-minute scan about how you tend to open up, and you see your result before you sign up.",
+          "It is voluntary peer journaling, not therapy or crisis support. You choose what to write, and you can stop at any time."
         ],
         "cta": {
           "label": "Try the 3-minute scan",
@@ -654,50 +671,141 @@
   },
   {
     "slug": "best-pen-pal-websites-for-deep-connection-in-2026",
-    "title": "Pen Pal Websites: Find a Writing Exchange That Fits",
+    "title": "Best Pen Pal Websites for Adults: Safe, Anonymous Options",
     "category": "Connection",
-    "description": "Compare different kinds of pen pal experiences, from delayed letters to a 21-night anonymous exchange. Check privacy, pace and expectations before you begin.",
-    "lead": "A pen pal can sound appealing when you want a conversation with a little more room in it. Before choosing a platform, decide what you want from the exchange: letters, language practice, a friendship you build over time, or a shorter writing commitment.",
+    "description": "Compare pen pal websites and apps for adults by format, privacy and cost, with practical safety steps and an honest answer to which pen pal site is safest.",
+    "lead": "A pen pal can give you a conversation with more room in it than a group chat. The right site depends on what you want: slow letters, postcards through the mail, language practice or a short, private writing exchange. Below is a side-by-side comparison of five options, a safety checklist, and an honest answer to which pen pal website is safest.",
     "published": "2026-11-03",
-    "updated": "2026-11-24",
+    "updated": "2026-12-06",
     "author": "anushka",
     "sections": [
       {
-        "title": "Compare the kind of exchange, not a best-site badge",
+        "title": "Pen pal websites compared",
         "paragraphs": [
-          "Slowly describes its experience as digital letters with delivery delays related to the distance between pen pals. Its help centre explains matching through interests and languages. That may appeal if you enjoy the feel of correspondence rather than instant messaging.",
-          "Global Penfriends describes an international friendship community where people connect around culture, languages, travel and everyday interests. Read its current account, messaging and privacy details before deciding whether its format suits you. Neither example is an independent guarantee of safety or a promise that you will find the connection you want."
+          "This table describes each service as its official site or app store listing presented it when we checked in December 2026. Features, prices and age rules change, so check the current details before you sign up. We have not tested the other services ourselves, and Mentally Prepare is our own product, so this is a comparison, not an independent ranking."
+        ],
+        "table": {
+          "caption": "Pen pal websites and apps compared (checked December 2026)",
+          "headers": [
+            "Service",
+            "Format",
+            "How you meet people",
+            "What others see about you",
+            "Cost",
+            "Suits you if"
+          ],
+          "rows": [
+            [
+              "Slowly",
+              "Digital letters that take a few hours to a few days to arrive, depending on distance",
+              "Matched by shared interests and languages, plus keyword search",
+              "An avatar and profile. The app says no photos or real names",
+              "Free, with optional paid extras",
+              "You want slow, thoughtful letters with people abroad"
+            ],
+            [
+              "Postcrossing",
+              "Physical postcards to random members",
+              "The site gives you a random member’s address. You receive cards back from others",
+              "Your postal address goes to members who are sending you a card",
+              "Free account. You pay for stamps",
+              "You love real mail and want something low-commitment"
+            ],
+            [
+              "InterPals",
+              "Chat-style messages, voice notes and photos",
+              "Search by age, location, languages and interests",
+              "Your profile, including any photos you add",
+              "Free app",
+              "Language exchange is your main goal"
+            ],
+            [
+              "Global Penfriends",
+              "Online messages, with the option to write by post later",
+              "Create a profile, search members and join interest groups",
+              "Your profile, including any photos you add",
+              "Check the current membership terms on the site",
+              "You want a long-running international friendship"
+            ],
+            [
+              "Mentally Prepare",
+              "One written note a night for 21 nights",
+              "Matched with one person after a three-minute scan",
+              "Nothing that identifies you. Names stay hidden unless you both choose to reveal on Day 21",
+              "Free during early access. Adults 18+ only",
+              "You want a private, time-limited writing exchange"
+            ]
+          ]
+        }
+      },
+      {
+        "title": "How to choose the right kind of exchange",
+        "paragraphs": [
+          "Start with the pace you can keep. Open-ended pen pals suit people who enjoy long correspondence and do not mind a friendship fading slowly. A defined period, such as 21 nights, suits people who want a clear start and finish, or who are writing mostly to reflect.",
+          "Then decide how much of yourself you want visible. Profile-and-search sites let you choose who you write to, but others can also find and message you. Matched or random formats remove the browsing, which some people find calmer and others find too limiting."
+        ]
+      },
+      {
+        "title": "Practical safety steps for any pen pal site",
+        "paragraphs": [
+          "No pen pal site can promise that everyone on it is who they say they are. These habits protect you wherever you write:"
+        ],
+        "list": [
+          "Use a first name or nickname and a photo that does not show your face, college or street, at least to begin with.",
+          "Keep your phone number, home address, workplace, college and social media handles private until you have written for a while and feel sure.",
+          "If you want postcards or letters by mail, consider a PO box or a service that keeps your address private.",
+          "Learn how blocking and reporting work before you need them.",
+          "Be careful if someone pushes you to move to another app quickly, asks for money, gifts or financial details, or asks for photos.",
+          "Never send intimate images. Report anyone who asks, especially if they seem to be targeting younger users.",
+          "If you decide to meet in person, choose a public place, tell a friend where you will be and arrange your own transport.",
+          "Notice how you feel after reading their messages. Pressure, guilt or flattery that moves very fast are reasons to slow down or stop."
+        ],
+        "links": [
+          {
+            "label": "How to protect your privacy online as a student",
+            "href": "/blog/how-can-you-protect-your-privacy-online-a-student-guide"
+          }
         ]
       },
       {
         "title": "Where Mentally Prepare is different",
         "paragraphs": [
-          "Mentally Prepare is our own platform, so this is a description of what we offer rather than an independent ranking. Adults 18+ begin with a matching scan. When an eligible partner is available, two people exchange one note a night for 21 nights. Identity details remain hidden unless both choose a reveal on Day 21.",
-          "It is a more defined writing period than an open-ended pen pal correspondence. You can write while waiting for a match. It is not instant chat, therapy, or a guarantee of a friendship after the exchange. Our safety and privacy pages explain the boundaries in more detail."
-        ]
-      },
-      {
-        "title": "Ask these questions before you sign up",
-        "paragraphs": [
-          "How are people introduced? Can you control who contacts you? What can another person see about your identity? How do blocking and reporting work? Can you delete an account, and what happens to your messages? Check current prices and age rules on the official site rather than relying on a roundup.",
-          "Start without sharing contact details, financial information, an address, or identifying photographs. Stay alert if someone pressures you to leave the platform or asks for money. A thoughtful letter can still come from someone you do not know well. Trust can develop slowly, and your boundaries can remain in place even when the writing feels personal."
-        ]
+          "Mentally Prepare is our own platform, so read this as a description rather than a review. Adults 18+ take a three-minute scan about how they tend to open up. When a match is available, two people exchange one note a night for 21 nights. Neither person sees the other’s name or contact details, and identities stay hidden unless both choose a reveal on Day 21.",
+          "It is voluntary peer journaling, not instant chat, therapy or crisis support, and it does not promise a friendship after the 21 nights. You can write while waiting for a match, and our safety and privacy pages explain the limits in more detail."
+        ],
+        "cta": {
+          "label": "Try the 3-minute scan",
+          "href": "/app",
+          "id": "pen-pal-scan"
+        }
       }
     ],
     "prompts": [
       "Do I want an open-ended correspondence or a defined writing period?",
-      "How much information am I comfortable sharing?",
+      "How much information am I comfortable sharing in the first month?",
       "What pace can I realistically keep?",
-      "Would I prefer letters, language practice, or personal reflection?"
+      "Would I prefer letters, postcards, language practice or personal reflection?"
     ],
     "faqs": [
       [
-        "Which pen pal website is best?",
-        "There is no universal best. Compare the format, current rules, costs, privacy controls and the kind of conversation you want."
+        "What is the safest pen pal website?",
+        "No pen pal website is completely safe, because no site can verify every person’s intentions. The safer options keep your identity and contact details hidden by default, match you rather than letting anyone browse and message you, and make blocking and reporting easy. How you use the site matters just as much: keep personal details private, be wary of anyone who asks for money or photos, and leave any conversation that feels pressured."
       ],
       [
-        "Is this an independent review of Mentally Prepare?",
-        "No. We publish this guide and explain our own product openly. The other platforms are described using their official information, not personal testing claims."
+        "Are pen pal websites free?",
+        "Many are free to join. Slowly and InterPals are free apps, and Slowly sells optional extras. Postcrossing is free, but you pay postage. Check current terms on each official site, because they change."
+      ],
+      [
+        "Can I have an anonymous pen pal?",
+        "Yes. Some apps use avatars and nicknames instead of photos and real names. Mentally Prepare keeps both people anonymous for the full 21 nights, unless both choose to reveal on Day 21."
+      ],
+      [
+        "What should I write in my first pen pal letter?",
+        "Introduce yourself in a few lines, mention something you are curious about at the moment, and ask one open question. You do not need to share your life story in the first letter."
+      ],
+      [
+        "Is this an independent review?",
+        "No. We publish this guide and run Mentally Prepare. The other services are described from their official sites and app store listings, not from our own testing."
       ]
     ],
     "sources": [
@@ -706,7 +814,19 @@
         "url": "https://help.slowly.app/hc/en-us/articles/115001740772-What-is-Slowly"
       },
       {
-        "label": "Global Penfriends: About the community",
+        "label": "Slowly on the App Store",
+        "url": "https://apps.apple.com/app/1199811908"
+      },
+      {
+        "label": "Postcrossing: How does Postcrossing work?",
+        "url": "https://www.postcrossing.com/help/how-does-postcrossing-work"
+      },
+      {
+        "label": "InterPals on the App Store",
+        "url": "https://apps.apple.com/au/app/interpals/id1220469418"
+      },
+      {
+        "label": "Global Penfriends",
         "url": "https://www.globalpenfriends.com/"
       }
     ]
