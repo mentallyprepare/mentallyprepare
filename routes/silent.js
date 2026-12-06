@@ -1,5 +1,7 @@
 const crypto = require('crypto');
 
+const DAILY_LINE_LIMIT = 3;
+
 // ─── Silent Room API Routes ───────────────────────────────────────────────────
 function registerSilentRoutes(app, deps) {
   const { apiLimiter, requireAuth, db, scanForSafety, HELPLINES, getCrisisPayload } = deps;
@@ -124,14 +126,17 @@ function registerSilentRoutes(app, deps) {
       const userId = req.session.userId;
 
       // Rate limit: 3 per day
-      if (sl.getRateCount.get(userId).c >= 3) {
+      if (sl.getRateCount.get(userId).c >= DAILY_LINE_LIMIT) {
         // Next midnight IST (UTC+5:30), when the count above resets.
         const IST_MS = 330 * 60 * 1000;
         const tomorrow = new Date(Date.now() + IST_MS);
         tomorrow.setUTCHours(24, 0, 0, 0);
         tomorrow.setTime(tomorrow.getTime() - IST_MS);
+        // `error` is what the app shows, so it carries the sentence; the
+        // machine-readable reason goes in `code`.
         return res.status(429).json({
-          error: 'rate_limit',
+          error: 'You have shared three lines today. Come back tomorrow.',
+          code: 'rate_limit',
           message: 'You have shared three lines today. Come back tomorrow.',
           retry_after: tomorrow.toISOString()
         });
@@ -268,7 +273,16 @@ function registerSilentRoutes(app, deps) {
   // GET /api/silent/mine — user's own lines
   app.get('/api/silent/mine', apiLimiter, requireAuth, (req, res) => {
     try {
-      res.json({ lines: sl.getMine.all(req.session.userId) });
+      // The daily count is worked out here, on the same Indian day the write
+      // limit uses. The app used to count by UTC date from created_at, so
+      // between midnight and 5:30 AM IST it counted the previous evening's
+      // lines and locked the button although a write would have been allowed.
+      const userId = req.session.userId;
+      res.json({
+        lines: sl.getMine.all(userId),
+        today_count: sl.getRateCount.get(userId).c,
+        daily_limit: DAILY_LINE_LIMIT
+      });
     } catch (e) {
       console.error('Silent mine error:', e);
       res.status(500).json({ error: 'Failed to load your lines' });
