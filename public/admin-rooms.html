@@ -41,10 +41,9 @@
 <body>
 <div id="login">
   <h1>Rooms moderation</h1>
-  <p class="muted">Enter the admin key.</p>
-  <input id="key" type="password" placeholder="admin key" onkeydown="if(event.key==='Enter')login()">
-  <button class="primary" style="width:100%" onclick="login()">Unlock</button>
-  <div class="err" id="loginErr">Wrong key, or server unreachable.</div>
+  <p class="muted">Sign in on the <a href="/admin">admin dashboard</a> with your own admin email and password, then come back to this page.</p>
+  <button class="primary" style="width:100%" onclick="login()">I have signed in</button>
+  <div class="err" id="loginErr">You are not signed in, or your role cannot moderate Rooms.</div>
 </div>
 
 <div class="wrap" id="dash" style="display:none">
@@ -67,7 +66,6 @@
 <div class="toast" id="toast"></div>
 
 <script>
-let ADMIN_KEY = '';
 const ROOMS = [
   { slug: 'night', name: 'Night Thoughts' },
   { slug: 'studies', name: 'Studies' },
@@ -78,18 +76,15 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2400);}
 
 function adminFetch(url, opts = {}) {
-  return fetch(url, { ...opts, headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) } })
+  return fetch(url, { credentials: 'same-origin', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } })
     .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Request failed'); return d; });
 }
 
 function login() {
-  const key = document.getElementById('key').value.trim();
   const err = document.getElementById('loginErr'); err.style.display = 'none';
-  if (!key) return;
-  ADMIN_KEY = key;
-  fetch('/admin/rooms-reports', { headers: { 'x-admin-key': ADMIN_KEY } })
+  fetch('/admin/rooms-reports', { credentials: 'same-origin' })
     .then((r) => {
-      if (r.status === 401) { ADMIN_KEY = ''; err.style.display = 'block'; return; }
+      if (r.status === 401 || r.status === 403) { err.style.display = 'block'; return; }
       document.getElementById('login').style.display = 'none';
       document.getElementById('dash').style.display = 'block';
       renderFreeze();
@@ -97,6 +92,7 @@ function login() {
     })
     .catch(() => { err.textContent = 'Cannot reach server. Is it running?'; err.style.display = 'block'; });
 }
+login();
 
 async function loadReports() {
   const el = document.getElementById('reports');

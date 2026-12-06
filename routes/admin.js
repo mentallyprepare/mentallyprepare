@@ -1,7 +1,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const { signInAgainEmail } = require('../email-templates');
-const { logAdminAction } = require('../lib/admin-auth');
+const { logAdminAction, isAllowed } = require('../lib/admin-auth');
 const REPORT_STATUSES = new Set(['open', 'reviewed', 'dismissed', 'escalated', 'resolved']);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -610,7 +610,13 @@ function registerAdminRoutes(app, deps) {
 
   app.get('/admin/stats', authLimiter, requireAdmin, (req, res) => {
     try {
-      res.json(getAdminStats());
+      const stats = getAdminStats();
+      // Only roles that may look members up see who is waiting; others get
+      // archetype and wait time with no id, name, email or college.
+      if (!isAllowed(req.admin.role, 'GET', '/admin/users')) {
+        stats.waitingUsers = stats.waitingUsers.map(({ archetype, waitDays }) => ({ archetype, waitDays }));
+      }
+      res.json(stats);
     } catch (e) {
       res.status(500).json({ error: 'Failed to load stats' });
     }
@@ -903,7 +909,7 @@ function registerAdminRoutes(app, deps) {
       const status = String(req.body.status || '').trim().toLowerCase();
       const reason = String(req.body.reason || '').trim();
       if (!reason) return res.status(400).json({ error: 'Reason is required' });
-      res.json(updateReportStatus(reportId, status, reason));
+      res.json(updateReportStatus(reportId, status, reason, req.admin.email));
     } catch (e) {
       res.status(e.statusCode || 500).json({ error: e.message || 'Failed to update report' });
     }
@@ -914,7 +920,7 @@ function registerAdminRoutes(app, deps) {
       const reportId = Number(req.body.report_id);
       const reason = String(req.body.reason || '').trim();
       if (!reason) return res.status(400).json({ error: 'Reason is required' });
-      res.json(updateReportStatus(reportId, 'dismissed', reason));
+      res.json(updateReportStatus(reportId, 'dismissed', reason, req.admin.email));
     } catch (e) {
       res.status(e.statusCode || 500).json({ error: e.message || 'Failed to dismiss report' });
     }
