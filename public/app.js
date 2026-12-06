@@ -4964,20 +4964,21 @@ async function showSilentFeed() {
   // Load rate limit state from mine endpoint
   try {
     var mineData = await api('GET', '/silent/mine');
-    var today = new Date().toISOString().slice(0, 10);
-    silentPostsToday = (mineData.lines || []).filter(function(l) {
-      return (l.created_at || '').slice(0, 10) === today;
-    }).length;
-    var btn = document.getElementById('silentWriteBtn');
-    if (btn && silentPostsToday >= 3) {
-      btn.textContent = 'Come back tomorrow';
-      btn.disabled = true;
-      btn.style.opacity = '0.35';
-      btn.style.cursor = 'default';
-    }
+    // The server counts on the same Indian day it enforces the limit on.
+    silentPostsToday = Number(mineData.today_count) || 0;
+    if (silentPostsToday >= (Number(mineData.daily_limit) || 3)) lockSilentWriteButton();
   } catch (e) {}
 
   loadSilentFeed(true);
+}
+
+function lockSilentWriteButton() {
+  var btn = document.getElementById('silentWriteBtn');
+  if (!btn) return;
+  btn.textContent = 'Come back tomorrow';
+  btn.disabled = true;
+  btn.style.opacity = '0.35';
+  btn.style.cursor = 'default';
 }
 
 async function loadSilentFeed(reset) {
@@ -5188,6 +5189,13 @@ async function submitSilentLine() {
       showSilentFeed();
     }, 3500);
   } catch (e) {
+    // Only the daily quota locks the button. A 429 from the per-minute
+    // request limiter is temporary, so it falls through and stays retryable.
+    if (e.status === 429 && e.code === 'rate_limit') {
+      btn.textContent = 'Come back tomorrow';
+      toast(e.message);
+      return;
+    }
     btn.disabled = false;
     btn.textContent = 'Release';
     toast(e.message || 'Something did not load. Try once more.');
